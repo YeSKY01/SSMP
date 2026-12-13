@@ -321,7 +321,13 @@ public static class EventHooks {
         );
 
         _heroControllerDieHook = new Hook(
-            typeof(HeroController).GetMethod(nameof(HeroController.Die), BindingFlags),
+            typeof(HeroController).GetMethod(
+                nameof(HeroController.Die),
+                BindingFlags,
+                null,
+                [typeof(bool), typeof(HeroController.DeathTypes)],
+                null
+            ),
             OnHeroControllerDie
         );
 
@@ -498,14 +504,15 @@ public static class EventHooks {
     }
 
     private static IEnumerator OnHeroControllerDie(
-        Func<HeroController, bool, bool, IEnumerator> orig,
+        Func<HeroController, bool, HeroController.DeathTypes, IEnumerator> orig,
         HeroController self,
         bool nonLethal,
-        bool frostDeath
+        HeroController.DeathTypes deathType
         ) {
-        HeroControllerDie?.Invoke(nonLethal, frostDeath);
+        // Keep the existing event and packet format while preserving the game's death variant locally.
+        HeroControllerDie?.Invoke(nonLethal, deathType == HeroController.DeathTypes.Frost);
 
-        return orig(self, nonLethal, frostDeath);
+        return orig(self, nonLethal, deathType);
     }
 
     private static void OnUseLavaBell(Action<HeroController> orig, HeroController self) {

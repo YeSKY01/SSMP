@@ -28,13 +28,22 @@ internal abstract class SlashBase : ParryableEffect {
     /// </summary>
     /// <returns>A byte array containing effect info.</returns>
     public static byte[] GetSlashEffectInfo() {
-        var crestType = CrestTypeExt.FromInternal(PlayerData.instance.CurrentCrestID);
+        return GetSlashEffectInfo(false);
+    }
+
+    /// <summary>
+    /// Get slash effects, including nail-art-only imbuements for charged attacks.
+    /// </summary>
+    /// <param name="includeNailArt">Whether to include nail-art-only imbuements.</param>
+    /// <returns>A byte array containing effect info.</returns>
+    public static byte[] GetSlashEffectInfo(bool includeNailArt) {
+        var crestType = CrestTypeExt.ForNetworking(PlayerData.instance.CurrentCrestID);
         var slashEffects = new HashSet<SlashEffect>();
         if (crestType == CrestType.Beast && HeroController.instance.warriorState.IsInRageMode) {
             slashEffects.Add(SlashEffect.BeastRageMode);
         }
 
-        var currentElement = HeroController.instance.NailImbuement.CurrentElement;
+        var currentElement = HeroController.instance.NailImbuement.GetCurrentElement(includeNailArt);
         if (currentElement == NailElements.Fire) {
             slashEffects.Add(SlashEffect.Flintslate);
         } else if (currentElement == NailElements.Poison) {

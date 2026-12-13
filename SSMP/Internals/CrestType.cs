@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using SSMP.Logging;
 
 namespace SSMP.Internals;
 
@@ -23,6 +25,23 @@ public enum CrestType : byte {
 /// Extension methods for the CrestType enumeration to go from internal name to enum and vice versa.
 /// </summary>
 public static class CrestTypeExt {
+    private static readonly HashSet<string> UnsupportedNetworkCrests = new();
+
+    /// <summary>
+    /// Keeps unsupported expansion crests from aborting connection setup or attacks.
+    /// Only the network representation falls back; the game's equipped crest is unchanged.
+    /// </summary>
+    internal static CrestType ForNetworking(string crestId) {
+        try {
+            return FromInternal(crestId);
+        } catch (InvalidOperationException) {
+            if (UnsupportedNetworkCrests.Add(crestId)) {
+                Logger.Warn($"Unsupported crest '{crestId}': using Hunter for networking only; expansion visuals are not supported yet");
+            }
+            return CrestType.Hunter;
+        }
+    }
+
     /// <summary>
     /// Get the internal crest ID from the crest type.
     /// </summary>

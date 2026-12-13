@@ -9,7 +9,8 @@
 
     <PropertyGroup>
         <TargetFramework>netstandard2.1</TargetFramework>
-        <LangVersion>latest</LangVersion>
+        <!-- The SDK 9 compiler requires preview mode for field-backed properties and null-conditional assignment. -->
+        <LangVersion>preview</LangVersion>
         <Nullable>enable</Nullable>
         <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
         <!-- CI environment variable is automatically set by GitHub actions -->
@@ -57,8 +58,7 @@
         <PackageReference Include="BepInEx.Core" Version="5.4.21" IncludeAssets="compile" PrivateAssets="all"/>
         <PackageReference Include="Hamunii.BepInEx.AutoPlugin" Version="2.1.0" PrivateAssets="all"/>
         <PackageReference Include="UnityEngine.Modules" Version="6000.0.50" IncludeAssets="compile" PrivateAssets="all"/>
-        <!--If you're unable resolve this dependency, check that you're using the nuget v3 package feed instead of v2.-->
-        <PackageReference Include="Silksong.GameLibs" Version="*-*" PrivateAssets="all"/>
+        <PackageReference Include="Silksong.GameLibs" Version="[1.2.0-silksong1.1.33339]" PrivateAssets="all"/>
         <PackageReference Include="BouncyCastle.Cryptography" Version="2.7.0" PrivateAssets="all"/>
     </ItemGroup>
 

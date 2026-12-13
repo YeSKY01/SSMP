@@ -406,6 +406,7 @@ internal class UiManager : IUiManager {
     /// Handles return to main menu by disconnecting from server.
     /// </summary>
     private void OnReturnToMainMenu() {
+        Logger.Info("UI requested ordinary return to menu: disconnecting client and stopping hosted server");
         RequestClientDisconnectEvent?.Invoke();
         RequestServerStopHostEvent?.Invoke();
     }
@@ -632,14 +633,13 @@ internal class UiManager : IUiManager {
     /// </summary>
     private Action<bool> CreateSaveSlotCallback(Action<bool>? callback) {
         return saveSelected => {
-            callback?.Invoke(saveSelected);
+            // Consume the callback before starting the game/connection. Keeping selection active
+            // after a successful load prevents hosting or joining again in the same process.
             UnregisterSaveSlotHooks();
-            // Note: _isSlotSelectionActive is NOT reset here because if save is selected, 
-            // the game loads and we don't want to allow reopening the menu.
-            // It will be reset if Back is pressed.
-            if (!saveSelected) {
-                _isSlotSelectionActive = false;
-            }
+            _saveSlotSelectedAction = null;
+            _isSlotSelectionActive = false;
+            RestoreSaveMenuBackButton();
+            callback?.Invoke(saveSelected);
         };
     }
 
@@ -910,7 +910,7 @@ internal class UiManager : IUiManager {
     private void RestoreSaveMenuBackButton() {
         var backButton = FindSaveMenuBackButton();
         var eventTrigger = backButton?.GetComponent<EventTrigger>();
-        if (eventTrigger != null) {
+        if (eventTrigger != null && _originalBackTriggers != null) {
             eventTrigger.triggers = _originalBackTriggers;
         }
     }
@@ -950,6 +950,10 @@ internal class UiManager : IUiManager {
     /// Handles pause key press to return to main menu.
     /// </summary>
     private void HandlePauseKey() {
+        if (_netClient.ConnectionStatus == ClientConnectionStatus.Connecting) {
+            RequestClientDisconnectEvent?.Invoke();
+        }
+
         UM.StartCoroutine(UM.HideCurrentMenu());
         UM.UIGoToMainMenu();
         HideMultiplayerMenu();

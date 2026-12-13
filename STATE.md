@@ -1,0 +1,195 @@
+# SSMP 兼容性开发状态
+
+截至 2026-12-13（北京时间），**已核查 V0.2 R3 双端日志，用户确认 R301–R303 全部通过，SSMP-006 初次加入远端下劈问题验收关闭**。初次加入、重连和主客互换后无需换纹章即可正常显示下劈，换装回归也通过。R2 的 Extend 异常和附加包注册缺失未再出现，Pale Nail Hook 仍明确降级。按用户安排不再做断网检查，R204/R205 约定正常、免测；不将免测写成实测。测试文档统一位于 `TEST/`，原始结果位于 Git 忽略的 `TEST/TESTResult/`。V0.2 整体验收尚未关闭，结局 C 和退出尾包竞态等独立遗留项保留。源码基线为 `a6602af`，分支 `silksong-1.0.33`。
+
+## 当前测试协作方式 · 2026-12-13
+
+- **流程变更**。按用户要求改为开发者准备候选与测试单、用户在游戏中手动操作并反馈日志、开发者分析与修复后提供重测单。操作手册为 [TESTING.md](TEST/TESTING.md)，开发约定同步到 [AGENTS.md](AGENTS.md)。默认不再以代理控制游戏或临时反射插件作为正常入口验收方式。
+- **当前反馈**。原 A/B 核查见 [V0.2 测试核查](TEST/V02_TEST_REVIEW.md)，R2 日志见 `TEST/TESTResult/V02-R2-TEST/`。R3 用户确认 R301–R303 全部通过，见 [R3 核查报告](TEST/V02_R3_REVIEW.md)，不再重复安排该轮。R204/R205 及断网检查按用户要求免测。SSMP-003 的 C 结局保留未执行。
+- **流程调整时的记录**。当时仅调整测试文档与开发约定，未修改业务代码；核对 Host/Connect、普通退菜单断开和停服行为及 `/list` 回包。原 V0.1 候选哈希为 `FEA9F4F552826A75E16E8239C4AD806749EF54D8ADDB22BAC6490AA639EBF5A5`，后续 V0.2 候选见下一节。
+- **运行状态**。R201–R203 及 R301–R303 已有用户反馈，用户此前确认两端游戏/模组版本一致；R201/R202 为 11 插件环境，R203 两端为 4 插件环境，R3 两端各仅加载 SSMP 1 个插件，不能将历史各轮统称最小配置。具体游戏版本/BuildID、运行时安装哈希和独立 Unity 日志仍未附。开发代理未控制、启动或部署到游戏。
+
+## V0.2 R3 用户验收与测试目录调整 · 2026-12-13
+
+- **结果**。用户明确回复 R301–R303“全部通过”，据此关闭 SSMP-006 的本次初始纹章问题；首次加入、重连、主客互换后的真实远端下劈及换装/再入场回归均计为用户验收通过。日志不直接证明每次视觉播放或伤害数值，行为结论使用用户观察；不扩展为 V0.4 全战斗或所有 DLC 内容通过。
+- **日志证据**。实际目录为 `TEST/TESTResult/V03-R3-TEST/`（沿用用户目录原名，文件与用例均为 V0.2 R3）。Server 253 行、Client 214 行，各初始化完成一次，分别有 1/2 次 connection-ready；两端均未出现 `null NailSlash`、对应动画库缺失或旧附加包未注册错误。Server 152–157 行显示加入者 Wanderer 先于入场应用，181–186 行显示重连后同样顺序；Client 120/161 行分别发送初次加入/重连的 Wanderer 入场快照。后续有 Reaper 换装及相邻场景往返。主客互换通过由用户确认，现有两份日志未单独归档第二组身份。
+- **独立遗留项**。两端合计 3 次 `skills=False, tools=True, bind=True, bench=True`，Pale Nail 降级继续保留；Unity log writer、UI/GameManager/GameCameras 单例提示及退出尾包取消握手仍存在，不将本轮描述为零异常。结局 C 未执行，不关闭 SSMP-003；R204/R205 和断网免测安排不变。
+- **目录与本轮变更**。按用户已完成的移动更新 AGENTS、README、STATE、测试文档与报告链接；新增 [测试索引](TEST/README.md) 和 [R3 核查报告](TEST/V02_R3_REVIEW.md)。离线检查程序仍位于 `Tests/Compatibility/`。原始日志继续被现有 Git 忽略规则排除；未改原日志、业务代码或历史候选包，未重新构建、部署或启动游戏。文档链接、忽略规则及日志/候选哈希核查见 R3 报告。
+
+## R201–R203 反馈与 V0.2 R3 初始纹章修复 · 2026-12-13
+
+- **用户安排**。R201–R203 已完成，断网未测且无需再测；R204/R205 按用户约定正常处理、不进行测试，作为用户认可/免测记录，不标为独立实测通过。R2 手册原步骤保留为历史，当前重测仅针对新 SSMP-006，不要求重做 R2 全轮或原本已确认解决的本地下劈症状。
+- **输入与证据**。`TEST/TESTResult/V02-R2-TEST/20261213-R201-R202.log` 共 592 行，4 次 connection-ready、5 次单人列表回包，包含死亡发包及重新入场后列表回包和同进程三次重建。`20261213-R203-Client.log` 共 326 行，5 次 connection-ready，包含主动退出/重连及 Shutdown 后重新加入；`20261213-R203-Server.log` 共 439 行，2 次本地 ready，记录对应玩家入场与重连。三份均未出现旧 Extend 异常、附加类型/处理器未注册或 `Failed to create packet`；均仍有 Pale Nail 提示，合计 11 次 `skills=False, tools=True, bind=True, bench=True`。因此 SSMP-004 的中断修复及后续独立 Hook 有运行证据，但 Pale Nail 及技能完整安装不能记为通过。SSMP-005 在本轮覆盖的连接/回放路径未再复现旧错误；R204 按用户免测安排结束，不扩展为所有第三方兼容通过。
+- **SSMP-006 双端现象**。用户确认无论哪种纹章，加入者初次入场后主机看不到其下劈动画、特效或攻击效果；加入者本地及反方向正常；更换任意纹章后恢复。交换主客仍发生于主机观察加入者的方向，该角色互换结论来自用户观察。Server 日志 372–411 行有 20 对动画库缺失/`null NailSlash`；412–415 行首次记录该次加入者 `Hunter→Reaper→Wanderer` 并广播。Client 日志 318–319 行为对应手动换装；此前多次入场无该加入者初始纹章更新。
+- **根因定位**。`ClientManager.OnClientConnect` 仅在非全同步的存档选择回调或本地 auto-connect 分支发送初始纹章，全同步加入分支没有发送；原 `OnEnterScene` 也只发场景、位置、朝向和动画。新玩家默认 `Hunter`，PlayerConnect/EnterScene 包本身不携带纹章，所以主机一直用默认纹章选择加入者的攻击资源。新加入者却能在 ServerInfo 中获得已有主机的纹章，解释了单向性；手动换装触发既有设置包后恢复。此根因由源码路径及日志支持，不再把该特定现象优先归为纹章 prefab 名称失配。
+- **R3 实现**。实际存档入场时，将当前纹章和入场数据在同一发送锁内写入既有 PlayerSetting/EnterScene 包，覆盖全同步、非全同步、重连及换场景。服务端先应用同包纹章，再处理首个更新/入场；向同场景观察者组合发送该玩家纹章快照与入场通知，并向加入者补发已有玩家纹章。观察端先建立 PlayerConnect 记录，再应用纹章，最后处理场景/动画。混合设置包只将 Crest 部分提前，Team/Skin 保持原阶段且不重复回调。没有新增包字段、枚举值、改动可靠性标志或替换本地攻击处理；没有改 SlashBase 掩盖错误、强制换装或修改游戏资源。
+- **验证**。.NET SDK `9.0.321`、沿用锁定依赖，`SSMP/LocalBuildProperties.props` 不存在；解决方案 Release 构建通过，0 错误、25 条既有警告。原 58 项回归及 44 组新组合（11 个现有枚举纹章 × 两种同步模式 × 两种主客身份）通过，共 322 个断言，其中包括每组的 3 次线格式往返。使用实际序列化、包派发、服务端设置/场景方法及客户端纹章应用，检查首次视觉回调前的纹章和已有玩家快照，并核对混合 Skin/Crest 不重复派发。视觉回调为离线替身，不实例化 Unity 对象或证明特效/命中实际播放。日志为 `bin/SSMP-compat/v02-r3-solution-build.log`、`v02-r3-regression.log`；协议和服务端共享代码变化已做全解决方案构建。
+- **候选与发出时边界（历史）**。`V0.2-R3-20261213`，程序集 `0.3.1.0`，DLL SHA-256 `88551CA6A422095D3B0C573F53D937BA7B05A775613FD94CB25D879A937C1DD8`，保管目录 `bin/SSMP-compat/candidates/v02-r3-88551CA6A422/`，包名 `SSMP-V0.2-R3.zip`。原 R1/R2 候选及日志保留。发出时真实远端下劈待验，现已收到 R301–R303 全部通过的用户反馈；Pale Nail 降级、退出尾包竞态和 C 结局保持各自状态。
+
+## 收割者换装后下劈反馈核查 · 2026-12-13
+
+- **输入与结论**。用户报告换收割者后下劈无特效、无伤害；核查 `TEST/TESTResult/更换纹章后下劈bug.log`，详见 [下劈分析与 DS01–DS05 重测单](CREST_DOWNSLASH_REVIEW.md)。有 Host `27101` 及本地客户端连接接受证据；16 次旧 `get_CurrentElement()` 异常进入本地动画调用链，其中 7 个堆栈包含 PlayMaker 动画动作，退出时有 7 条 `Crest Attacks` 执行栈泄漏警告。攻击同步异常打断本地 FSM 是最直接线索；不能仅把该现象归为远端特效或第三方故障。
+- **证据边界**。该日志含旧 SSMP-001 死亡 Hook 失败及 SSMP-004/005 特征，只有 `0.3.1.0` 版本号，无安装哈希、具体游戏版本/BuildID；不是当前 R2 的运行证据。唯一纹章更新为 `Hunter → Wanderer`，没有 Reaper 更新或逐次攻击 clip，保留用户观察，但不能把每次异常绑定到收割者下劈。初始化中断可能影响后续换装监听，缺少 Reaper 记录不能反证未换装。混合 11 插件环境和日志末尾截断均保留为限制。
+- **本轮静态核查**。只读核对目标程序集哈希与现有记录一致，仅存在公开 `GetCurrentElement(bool)`；当前 R2 DLL 的附魔读取成员引用已为该方法，不含旧 Getter，哈希仍为 `1B064B4BBDF4CB6982CCA83FE6479EFC744125279456DEA7A72F105AF02C57D8`。核对 Custom 下劈通过 `crestAttacksFSM.SendEvent` 执行、动画 Hook 的嵌套调用及异常传播；未加载真实收割者序列化 Config/FSM，不声称已核实其状态和伤害动作顺序。
+- **分析阶段变更（历史）**。仅新增核查报告并更新本状态，无业务代码修改、新构建、部署或游戏运行。已有 SSMP-002 修复覆盖本日志明确的旧 API 错误；分析时提供 DS01–DS05 重测单，未将旧日志当作 R2 的运行证据。
+- **用户确认 · 2026-12-13**。用户反馈“R2中已解决该问题”，据此将“更换收割者纹章后下劈无攻击特效、无攻击伤害”记为 **R2 用户确认已解决**，无需为此症状另发修复候选或要求重复验收。反馈未附新日志、实际游戏版本/BuildID、安装哈希和逐项测试记录；不将该确认扩展为 DS01–DS05 全项通过、日志异常全部消失或 SSMP-004/005 全面验收。换回/切场景及双端远端效果未单独确认，SSMP-006 继续独立跟踪。
+
+## V0.2 R2 · SSMP-004/005 候选修复（历史）· 2026-12-13
+
+- **目标依据**。只读检查目标 `Assembly-CSharp.dll`：`HeroController.get_SilentInstance()` 可在查找实例时调用 `OnHeroInstanceSet`，`Awake()` 在 `SetupGameRefs/SetupPools` 之前也会调用该事件。既有 `CustomHooks.HeroControllerOnStart` 的调用顺序为先执行原 Start，再触发事件。目标 `PlayMaker.dll` 的 `get_FsmStates()` 直接读取当前 fsm.States；`Init()` 才会按模板调用 InitTemplate/InitFsm 后初始化 FSM。不能把实例事件视为子 FSM 已准备完成。
+- **SSMP-004 实现**。取消 AnimationManager 在 `OnHeroInstanceSet` 中直接安装 Hook，改用 Start 完成及入场事件安排下一帧安装；同一英雄/连接避免重复，断开取消待执行协程并清空安装状态。FSM 状态查找前按需 Init；对缺失 FSM/状态或动作索引超出范围做有名称、数量和可用状态列表的局部降级，其他独立 Hook 继续安装，不吞掉未知异常。Pale Nail 通过状态内唯一 `SpawnObjectFromGlobalPool` 类型定位生成动作，避免固定索引失配；动态注入组件支持重连后重新提交。bench 监听保留实际注册实例并先移除旧订阅，工具静态事件避免重复。分别输出 `Hero hooks installed after Start` 或 `Hero hook setup degraded`，降级不等于完整验收通过。
+- **SSMP-004 证据边界**。已验证生命周期及 PlayMaker API 的目标程序集控制流和候选编译。没有启动 Unity 或导出/运行真实存档 FSM，本轮不声称已核实所有实际状态名、索引对应动作或技能正常输入。若状态仍不存在，候选会记录明确降级而不阻断本地处理；须由 R201/R202 的真实安装日志继续核查，不能将局部降级记为所有技能同步通过。
+- **SSMP-005 实现**。保持原连接事件和包布局，在 NetClient 增加独立的应用就绪边界。接受连接后，主线程 ConnectEvent 完成附加 ID、类型与处理器提交前，普通更新及附加分片暂存；握手分片、确认和序号/去重照常处理。BasePacket 只在该窗口保留已校验长度的附加原始字节，类型就绪后首次派发时再解析；不提前合并缓存，丢弃的可靠重发不会被延后解析复活。服务器信息在已认证传输中被读到且接受后开放较大分片接收，附加内容仍等待应用就绪。就绪后按收包顺序派发并记录回放数量。
+- **SSMP-005 清理与边界**。暂存上限为 256 个有效载荷及 4 MiB；超过限制、连接准备抛错或回放解码失败会保留诊断并终止该次连接，不静默丢弃可靠数据。取消/断开清空队列、已协商的客户端附加类型和处理器；附加回调同样核对连接代次。ClientManager 在准备失败时清理已安装的部分连接资源。未扩展网络协议、修改枚举编号或 MMS 业务。
+- **验证**。沿用已锁定的 SDK `9.0.321` 依赖，未改游戏引用或锁文件。本轮插件 Release 编译及 `SSMP.sln` Release 构建通过，0 错误、25 条既有警告；`SSMP/LocalBuildProperties.props` 不存在，未触发部署。58 项离线检查通过：原 38 项加早到普通/附加快照与同包握手、20 KiB 附加分片、按序派发、可靠重发去重、重连类型重建、旧队列/回调清理、两个容量上限及准备失败退出。只使用构建 DLL、假传输及只读类型解析，不构成实际 UDP/Steam/MMS 或 FSM 运行验收。日志在忽略目录 `bin/SSMP-compat/v02-r2-build.log`、`v02-r2-solution-build.log`、`v02-r2-regression.log`。
+- **候选**。`V0.2-R2-20261213`，程序集 `0.3.1.0`，DLL SHA-256 `1B064B4BBDF4CB6982CCA83FE6479EFC744125279456DEA7A72F105AF02C57D8`；独立保管目录 `bin/SSMP-compat/candidates/v02-r2-1B064B4BBDF4/`，包名 `SSMP-V0.2-R2.zip`。原 R1 候选保留，不覆盖历史运行证据。
+- **R2 发出时的重测计划（历史）**。当时准备 [R201–R205](TEST/V02_R2_TESTING.md) 验证候选，004/005 保持运行待验。随后已收到 R201–R203，R204/R205 与断网项按用户安排免测；当前结论及下一轮 R3 范围以上方最新记录为准。该计划不作为 V0.7 全兼容结论，也不关闭退出尾包竞态或 C 结局。
+
+## V0.2 用户测试核查 · 2026-12-13
+
+- **输入与用户说明**。`TEST/TESTResult/A-B-TEST/` 的 `20261213-A.log` 对应 A；四份 `20261213-B-1234-*` 分别记录 A 作主机/B 作加入者以及交换角色后的双方日志。用户确认“结局未测试；两端游戏模组版本全部一致”。日志各含一次 SSMP 初始化完成，SSMP 版本为 `0.3.1.0`。尚缺两端实际 DLL 哈希和具体游戏版本/BuildID，因此不把版本号相同直接作为候选二进制相同的证据。原始日志为 Git 忽略文件，不提交仓库。
+- **已确认链路**。A 中 Host 连接、死亡发包后返回 `Cog_Bench` 并恢复 `/list`、三次相邻场景往返、普通退出停服和同进程再次 Host 均有证据。B 中建房加入、主动退出后重连、超时后离线玩家清理和重连、主机 Shutdown 后再建房加入，以及双方交换主机后连接和退出重连均有证据。首轮为 FRP 域名的 UDP Direct，交换角色后加入端为局域网地址；实际端口 `27101`，不沿用测试示例端口 `26960`。逐用例行号和证据范围见核查报告。
+- **不能扩大认定的范围**。未提供正常移动/攻击的逐项观察、B02 连续三轮记录和等待时长。超时后的恢复有记录，但日志不能单独确定 B03 是计划断网还是意外掉线。B06 连接中取消及 B07 未知纹章未证实覆盖；C 未执行，五份日志中零次 `Failed to create packet` 不代表结局故障已验收。Steam/MMS 与完整远端动作、攻击仍未通过本轮验收。
+- **SSMP 自身问题**。11 次调用栈指向 `CreateHeroHooks → CreateSkillHooks → GetState("Extend")`；虽由 HornetCloakColor 输出，实际抛错在 SSMP，后续工具、Bind、bench Hook 本次调用会中断，按部分初始化处理。五份日志各有首次连接的附加包信息未定义错误；重连/再次 Host 附近共 12 行附加处理器未就绪警告，之后有重新提交记录，需处理连接就绪窗口，不能认定永久未恢复。交换主机后的 BServer 日志还有两次 `null NailSlash`，对应远端斩击效果直接返回。分别登记 SSMP-004/005/006。
+- **退出竞态**。BServer 正常离开后尾包又创建未注册客户端并超时，停服附近本机尾包还触发取消握手。后续实际连接恢复成功，但原退出收尾竞态遗留项不关闭。
+- **第三方与环境**。SSMPEssentials `0.1.2` 在所有日志中对 `DoSpecialDamage` 的 `isFrostDamage` 参数补丁失败；A 端还加载 RebirthAnywhere `1.0.7`，其 `Die` 补丁找不到 `frostDeath`，B 端未加载。两端同名模组版本一致不等于插件清单相同。另有 BepInEx log writer、UI/GameManager 单例缺失等信息，缺少独立 Unity 日志时不全部归因 SSMP。
+- **实际变更与验证**。本轮仅新增核查报告、更新状态及测试反馈说明；没有代码修复、新构建或新的代理运行验收。现有候选保持不变。下一候选修复后先用最小配置验证 A/B 相关入口，再将第三方逐个加入；用户可先补充本轮操作观察和版本/哈希记录，无须仅为补报告重做全部测试。
+
+## V0.2 首轮实现与候选 · 2026-12-13
+
+- **存档选择与重连入口**。成功选择存档时先消费回调、注销选择 Hook、复位选择状态并恢复返回按钮，解决同一进程再次 Host/Connect 被 `Save slot selection already active` 阻止的问题。连接中的请求不再重复覆盖连接参数；在连接界面按暂停键返回时取消尚未完成的握手。手动重新加入属于验收目标，不承诺自动重连。
+- **连接生命周期**。每次连接绑定独立代次及传输实例；取消后的旧握手成功、失败、服务器应答、超时和已排队的连接通知不能影响新连接。安装/拆除连接资源串行化；收包与接收状态重置串行化；退出先取消接收订阅。包处理注册表支持并发访问，主线程执行前复核注册实例，避免退出/重连后旧回调修改已清理的角色状态。
+- **服务端断开清理**。原 `ProcessPlayerDisconnect` 在调用 `HandlePlayerLeaveScene` 前删除玩家，导致后者无法读取场景。现改为离场清理和场景主持权转移完成后删除，保留面向全房间的一次断开广播，避免同场景重复通知。未改 MMS 业务代码或网络格式。
+- **SSMP-003 候选修复**。以最后一次实际上报的玩法场景作为离场依据，不再依赖可能已卸载的 `oldScene.name`；离场后清空该记录。入场只接受已连接且有效的玩法场景，入队边界另拒绝空入场/离场名，避免已知空字符串数据毒化当前发送包。补充场景有效性和最后上报场景日志，继续定位原始空值回调。只读核对目标游戏 `GameManager.IsNonGameplayScene()` 与 `IsCinematicScene()` 的 IL，补齐 `Quit_To_Menu`、`End_Credits_Scroll`、`Opening_Sequence_Act3`、`Cinematic_Submarine_travel`、`Demo Start`。结局转换不新增断开或停服；普通 UI 退菜单仍断开客户端并停服。完整结局、菜单停留和原房间恢复尚待 C 批次证据，不能标记 SSMP-003 运行修复通过。
+- **新增纹章的阶段性降级**。仅在 SSMP 的加入、换装及斩击网络读取处，把未识别 ID 映射为现有 `Hunter = 0`，每个未知 ID 记录一次警告。原公开映射保持严格，现有枚举编号及包布局不变，本地装备与游戏处理不变。新纹章实际 ID、远端造型及特殊攻击仍待 B07/V0.6；本轮离线测试使用合成未知 ID，不作为真实 DLC 纹章验收。
+- **构建**。.NET SDK `9.0.321` 锁定强制还原通过；插件 Release 编译通过；`SSMP.sln` Release 完整重建通过，0 错误、25 条既有警告。`SSMP/LocalBuildProperties.props` 不存在，未触发 `CopyMod` 部署。服务端/MMS 缺少依赖时的沙箱联网失败已通过获准联网还原解决；NuGet 漏洞查询的沙箱警告经获准重新还原后消除。日志为 Git 忽略目录内的 `bin/SSMP-compat/v02-restore.log`、`v02-build.log`、`v02-solution-build.log`。
+- **离线回归**。[Tests/Compatibility](Tests/Compatibility/README.md) 的 38 项检查通过，针对实际构建 DLL 检查空场景入队、正常离场/聊天序列化、纹章映射/降级、旧包回调失效、服务端离场清理及主持权转移、握手取消/替换、旧握手成功/失败、旧服务器应答及旧连接通知。使用可控假传输与反射访问 SSMP 内部方法；游戏程序集只读加载用于类型解析，未调用游戏方法或启动游戏，不验证实际 UDP/DTLS、Steam、MMS 或双端玩法。结果见 `bin/SSMP-compat/v02-regression.log`。
+- **候选**。兼容里程碑 `V0.2-candidate-20261213`，程序集版本仍为 `0.3.1.0`，SHA-256 为 `42651C64BEE74B415598AC511D8F31656C4ABEF40621992962D6607CB8712C1F`。独立保管目录为 `bin/SSMP-compat/candidates/v02-42651C64BEE7/`，安装包为其中 `SSMP-V0.2-candidate.zip`，只包含 SSMP、符号、必要加密依赖、候选清单和说明，不包含游戏 DLL、存档或本机配置。
+- **首轮候选发出时的计划（历史）**。先执行 [TESTING.md](TEST/TESTING.md) A01–A05，再执行 B01–B05、B06 和有条件的 B07，有结局存档时单独执行 C。当时仅有静态、编译和离线逻辑检查；之后收到的 A/B 运行证据及当前缺口见上方用户测试核查，不将历史“待反馈”沿用为当前结论。
+
+## 目标版本和证据
+
+| 项目 | 当前记录 |
+| --- | --- |
+| 目标游戏 | Windows Steam 正式分支 `public`，Sea of Sorrow `1.1.33339`，BuildID `27278562`。[发行记录](https://steamdb.info/patchnotes/27278562/) |
+| 游戏程序集 | 本机安装目录为 `E:\SteamLibrary\steamapps\common\Hollow Knight Silksong`。`Hollow Knight Silksong_Data\Managed\Assembly-CSharp.dll` 中的 `Constants.GAME_VERSION` 为 `1.1.33339`，SHA-256 为 `A6C208D7ED092493D569D13FAA772E68FB2D7BAE11E5723E8A354F9AC5DEF937`。 |
+| 旧版基线 | `a6602af` 的依赖锁和本机 NuGet 缓存均记录 `Silksong.GameLibs` `1.2.0-silksong1.0.30000`，可用于 API 对照。 |
+| 模组环境 | 已安装的 `SSMP.dll` 版本为 `0.3.1.0`。历史日志记录 BepInEx `5.4.23.4`。仓库插件项目面向 `netstandard2.1`，独立服务端和 MMS 面向 `net9.0`，CI 使用 .NET SDK 9。 |
+| 构建状态 | SDK `9.0.321`，沿用锁定依赖，V0.2 R3 解决方案 Release 构建通过，0 错误、25 条既有警告。GameLibs `1.2.0-silksong1.1.33339`，`LangVersion=preview` 均不变。当前 DLL 版本 `0.3.1.0`，SHA-256 `88551CA6A422095D3B0C573F53D937BA7B05A775613FD94CB25D879A937C1DD8`；历史候选及证据保留。 |
+
+历史 `BepInEx\LogOutput.log` 记录了死亡 Hook、SSMPEssentials 和 RebirthAnywhere 的补丁异常，时间早于本次安装更新。对 SSMP 指向游戏程序集的 3,276 项直接成员引用做静态解析，发现一处缺失的 Getter。按名称查找的 Hook、IL 匹配、动画及场景资源仍需分别验证。现有证据支持模组 API 失配，游戏本体故障尚无独立复现。
+
+## 已确认问题和处理顺序
+
+| 优先级 | 问题 | 处理方案 |
+| --- | --- | --- |
+| P0，V0.1 已修复 | **SSMP-001 死亡 Hook**。`Die(bool, bool)` 变为 `Die(bool, HeroController.DeathTypes)`，旧 Hook 在插件构造时抛错，导致后续 Hook 初始化中断。 | 已按完整参数类型定位新方法并匹配 Hook 委托。`nonLethal` 和原枚举原样交给游戏的死亡协程，现有事件仅把 `Frost` 映射为冰冻。`Salt` 按普通死亡发送，保留单字节 `0` / `1` 格式。三种伤害类型均已通过单端 Host 死亡与复活检查。[Hook](SSMP/Hooks/EventHooks.cs) · [发送](SSMP/Animation/AnimationManager.cs) · [远端表现](SSMP/Animation/Effects/Death.cs) |
+| P1，V0.1 发送 API 已修复 | **SSMP-002 攻击附魔**。`get_CurrentElement()` 已移除，已安装的旧 DLL 仍直接引用它。普通斩击和 `NeedleStrike` 复用该路径。 | 已改用 `GetCurrentElement(bool includeNailArt)`，普通斩击传 `false`，蓄力斩传 `true`，对应目标游戏 `NailAttackBase.OnSlashStarting` 和 `HeroExtraNailSlash.OnEnable` 的读取方式。正常按键普攻与蓄力斩已通过。野兽纹章、长针和原有附魔位标记继续按原路径处理；新版 `Salt`、`FireSalt`、`PoisonSalt` 及远端附魔渲染按 V0.4、V0.6 验证。[普通斩击](SSMP/Animation/Effects/SlashBase.cs) · [蓄力斩](SSMP/Animation/Effects/NeedleStrike.cs) |
+| P1，V0.2 已加入网络降级 | **新增纹章**。严格 `FromInternal` 对未识别 ID 抛异常，原加入、换装及斩击路径会触发。 | 网络读取统一经过 `ForNetworking`，未知 ID 暂发 `Hunter = 0` 并记录警告；本地装备不变。合成未知 ID 的离线检查通过，真实新纹章 ID、加入/换装、远端效果待 B07/V0.6 验收。[纹章映射](SSMP/Internals/CrestType.cs) · [客户端](SSMP/Game/Client/ClientManager.cs) |
+| P1，R2 中断修复有证据，技能仍部分降级 | **SSMP-004 运行时技能 Hook**。R2 日志不再出现 Extend 异常，Tools/Bind/bench 均为 True；Pale Nail 不满足现有定位，skills=False。 | 保留明确降级，不计为完整技能同步通过；本次 R3 不改此路径。[动画 Hook](SSMP/Animation/AnimationManager.cs) |
+| R2 本轮连接路径未再复现，用户认可免测项 | **SSMP-005 附加包就绪窗口**。R201–R203 的 11 次 ready 中未出现旧类型/处理器缺失；R204 用户约定正常、不进行测试。 | 保留本轮日志证据与免测范围，不再安排 R204；不扩展成所有扩展模组的完整兼容结论。[网络客户端](SSMP/Networking/Client/NetClient.cs) |
+| R3 修复且用户验收通过 | **SSMP-006 初次加入的远端下劈**。原全同步加入未发送初始纹章，主机保持默认 Hunter；手动换装后恢复。 | 入场附带既有纹章快照并先于视觉处理；44 组组合回归通过，用户确认 R301–R303 全部通过，两端日志未再出现对应动画库缺失/`null NailSlash`。本次问题关闭，不扩展为全战斗验收。[R3 报告](TEST/V02_R3_REVIEW.md) · [入场发送](SSMP/Game/Client/ClientManager.cs) · [接收顺序](SSMP/Networking/Packet/PacketManager.cs) |
+
+`DeathTypes` 是私有嵌套枚举，成员为 `Normal = 0`、`Frost = 1`、`Salt = 2`。新版仍保留 `HeroControllerStates.isFrostDeath`，因此应检查两个死亡同步入口是否一致。`SlashBase` 的远端附魔渲染已有待实现项，恢复元素读取仅解决发送路径中的旧 API 调用。
+
+## V0.1–V1.0 开发计划
+
+下表使用兼容项目的里程碑版本号，独立于 SSMP 的上游发行版本。按阶段验收并记录通过项与遗留问题。V0.2 起，两端使用同一目标游戏版本和同一候选构建。V0.1 至 V0.6 先用 BepInEx、SSMP 和必要依赖验证核心功能，V0.7 再逐个加入第三方模组。
+
+| 开发版本 | 阶段 | 开发任务 | 验收标准 | 状态 |
+| --- | --- | --- | --- | --- |
+| **V0.1** | 基础兼容 | 固定新版游戏引用及锁文件。修复 `SSMP-001`、替换 `SSMP-002` 的失效 Getter，核对其余初始化 Hook。 | Release 构建成功。SSMP 完整初始化，无阻塞性异常。主菜单、单人攻击、死亡与复活通过检查。 | 本机隔离环境验收通过，范围及遗留项见下文 |
+| **V0.2** | 基础联机 | 恢复建房、加入、主动退出和异常断开后的重连。定位客户端、服务端或匹配路径中实际发生的连接问题。 | 两名玩家在同一版本下成功建房、加入、断开并重新连接，重连后可继续游戏。 | 基础连接有运行证据，R301–R303 用户确认全部通过；断网/R204/R205 按约免测。技能降级、退出尾包竞态及 C 结局保留，整体验收尚未关闭 |
+| **V0.3** | 角色同步 | 恢复同场景远程角色生成、位置、朝向和基础动作同步。 | 两端能看到彼此，移动、跳跃、转向和冲刺表现正常。 | 待开始 |
+| **V0.4** | 战斗同步 | 验证普攻、蓄力斩、受伤、死亡和复活的传输与播放，覆盖长针和野兽纹章。 | 基础战斗与死亡流程在两端正常。普通和冰冻死亡表现正确，盐化死亡在本地保留原表现，在远端符合已记录的临时降级行为。 | 待开始 |
+| **V0.5** | 地图同步 | 验证同场景与跨场景的玩家状态、返回同场景后的角色生成、地图图标和位置更新。 | 多次换场景后，角色显示、地图图标及位置正确。 | 待开始 |
+| **V0.6** | 扩展内容适配 | 核对并适配 Sea of Sorrow 的新场景、纹章、装备、技能、动画和盐元素机制，补齐 V0.4 暂时降级的扩展死亡表现。 | 两端可在新场景游戏。装备新纹章时可加入房间和联机换装，新装备、技能、动画、元素与特殊死亡按适配范围正确同步。 | 待开始 |
+| **V0.7** | 第三方插件兼容 | 单独验证 SSMPEssentials、HornetCloakColor 等扩展，按模组记录故障归属和支持版本。 | 支持列表内的模组通过独立测试，所依赖的 SSMP 功能及模组自己的补丁均正常工作。 | 待开始 |
+| **V0.8** | 稳定性优化 | 长时间联机并反复切换场景，测试网络中断、异常退出和恢复，排查异常、性能与网络问题。 | 长时间联机无严重异常。记录测试时长、场景、重连结果及帧率、内存和网络表现。 | 待开始 |
+| **V0.9** | 发布测试 | 用候选包完整回归安装、启动、联机、同步、扩展及支持的第三方模组。 | 完整回归通过，无已知 P0、P1 问题。 | 待开始 |
+| **V1.0** | 正式发布 | 准备发布包与安装、使用、兼容性说明，复核发布内容和目标游戏版本。 | 目标游戏版本的兼容功能通过验收，安装和使用文档可按步骤操作。 | 待开始 |
+
+P0 指阻止初始化或正常游戏的阻塞问题。P1 指影响核心联机功能的问题。V0.4 验收基础战斗和死亡同步，V0.6 验收扩展新增机制。新纹章若在更早阶段阻断建房、加入或角色同步，应在该阶段先处理阻塞，并记录临时行为。
+
+## 当前执行清单 · V0.2
+
+- [x] 静态核查连接、取消、重连、普通退出、结局场景及服务端离场路径，完成首轮候选修复。
+- [x] 锁定还原、插件 Release 编译、解决方案 Release 构建及离线回归通过，保管候选并更新手动测试单。
+- [x] 收到并核查 A 用户日志，记录 Host、死亡复活通信、场景往返及同进程再次建房链路证据；可见操作和最小配置结论不扩大认定。
+- [x] 收到并核查双端 B 用户日志，记录建房/加入、退出/超时后的恢复、停服再建房及角色互换链路；B06/B07 尚未证实覆盖。
+- [x] 完成 SSMP-004/005 的 R2 候选修复、适用构建和离线检查，提供 R201–R205 重测单。
+- [x] 收到并核查 R201–R203；记录原 Extend/附加包错误未复现与 Pale Nail 降级。按用户要求取消断网测试，R204/R205 约定正常、免测，不再安排。
+- [x] 定位并完成 SSMP-006 初始纹章的 R3 候选修复、全解决方案构建及离线组合回归。
+- [x] 收到 R301–R303 全部通过的用户确认并核查双端日志，关闭 SSMP-006；退出收尾竞态和技能降级独立保留。
+- [x] 按用户新布局更新 `TEST/` 文档及 `TEST/TESTResult/` 日志引用，检查本地链接和原始日志忽略规则。
+- [ ] 有结局存档时执行独立 C 批次，验证原房间保持及再次入场；用户确认本轮未执行，不同结局分别记录。
+- [ ] 根据运行反馈修复与重测，完成双端基础联机验收后再推进 V0.3。
+
+## V0.1 已完成清单（历史）
+
+- [x] 固定目标游戏版本和 BuildID，记录程序集哈希，对照旧版 API 确认不兼容位置。
+- [x] 准备与 CI 一致的 .NET SDK 9，核实并下载 [Forgejo 包源](https://git.silksong-modding.org/api/packages/silksong-modding/nuget/index.json) 上的 `Silksong.GameLibs` `1.2.0-silksong1.1.33339`。
+- [x] 固定游戏引用包的确切版本，配置 `SSMP/nuget.config` 的 Forgejo 源和映射，更新 `SSMP/packages.lock.json` 并验证锁定还原。
+- [x] 修复死亡 Hook 和附魔 Getter 调用，核对构造阶段其余 Hook，配置 SDK 9 所需的预览语言模式并完成 Release 构建。
+- [x] 以最小模组配置启动并检查日志，验证完整初始化。经 `START MULTIPLAYER` 填写用户名，使用 `Direct IP` 开启 `HOST`，选择存档并确认本地客户端连接成功，完成普攻、蓄力斩、普通死亡、冰冻死亡、盐化死亡及复活检查。候选构建、触发方式、连接状态和验收范围记录如下，后续进入 V0.2。
+
+### SSMP 测试入口纠正 · 2026-12-13
+
+- **问题**。此前直接选择主菜单“开始游戏”载入存档，遗漏了 SSMP 的 Host 和连接流程。插件加载及初始化完成后，联机功能仍需建立连接；例如 `AnimationManager.OnDeath` 在客户端未连接时直接返回，测试中的死亡 Hook 回调只能证明该回调被触发。
+- **规定流程**。从主菜单选择 `START MULTIPLAYER`，填写 `Username`，切换到 `Direct IP`，点击 `HOST`，随后选择存档。当前 `UiManager.OnStartHostRequested` 会先打开存档选择，并在确认存档后发起启动服务器及连接请求；进入场景后核对服务器启动及本地客户端连接成功的界面或日志证据。单端测试期间维持该连接，再按正常游戏输入执行普攻、蓄力斩、死亡和复活检查，记录每项结果。双端测试继续核对另一端的接收与表现。
+- **已有证据范围**。此前目标为游戏 `1.1.33339`、Steam BuildID `27278562`，使用上表候选构建。隔离副本已记录主菜单、复制存档加载、`SSMP initialization complete` 及 Hook 安装；临时测试插件还通过反射触发了普攻、普通死亡、冰冻死亡及后续复活回调。这些结果保留为初始化和本地调用证据，SSMP 连接、动画发包和联机状态下的正常入口均待按规定流程补测。
+- **测试环境与遗留项**。隔离副本的游戏程序集做过测试专用的存档路径重定向，并关闭游戏在线存档子系统；原始游戏程序集作为只读依据。临时测试插件位于 Git 忽略目录。蓄力斩此前仅验证了元素读取，发送 `NAIL ART` 后 FSM 仍处于 `Inactive`；盐化死亡验收待执行。日志另有 BepInEx 的 `Unable to start Unity log writer`，应结合 Unity 日志继续检查。V0.1 功能验收保持待完成。
+
+### Multiplayer Host 验证进度 · 2026-12-13
+
+- **环境与入口**。游戏 `1.1.33339`、BuildID `27278562`，候选 DLL 版本 `0.3.1.0`、SHA-256 `FEA9F4F552826A75E16E8239C4AD806749EF54D8ADDB22BAC6490AA639EBF5A5`。沿用上述隔离副本及临时验收插件，经 `START MULTIPLAYER → Username V01Host → Direct IP → HOST → 选择复制存档` 进入 `Bellway_City`。端口框中的 `26960` 最初为占位提示，实际填写端口后 Host 流程通过。
+- **连接与初始化**。日志确认内置服务器启动于端口 `26960`，本地客户端 UDP 握手成功、收到服务器信息，服务器收到角色入场。进入存档后检查的 19 个 EventHooks Hook 字段均已安装，包括延后安装的两个语言 Hook；记录到 `SSMP initialization complete`。相关场景及复活 IL Hook 的回调已触发。
+- **死亡与复活**。临时插件反射调用游戏 `Die(false, DeathTypes)`，分别传入 `Normal`、`Frost`、`Salt`。死亡事件的冰冻标志依次为 `False`、`True`、`False`。每次复活后日志均确认 `dead=False`、`health=10`、`CONNECTED True`，服务器收到角色离场及重新入场。此项覆盖连接状态下的死亡协程及 Hook；实际场景伤害触发入口仍待验证，双端远端表现按 V0.4 验收。
+- **首轮证据**。首轮完整日志保存在 Git 忽略目录 `bin/SSMP-compat/game-test/v01-host-first.log`。该轮临时插件的蓄力输入出现 InControl 时间戳错误，修正后重新构建；正常攻击另由用户手动补测，见下项。
+- **正常攻击补测**。用户已手动起身并完成普攻、蓄力斩。后续日志记录 `Slash`、`SlashAlt` 和两次 `Slash_Charged`，并在检查时确认 `CONNECTED True`。普通、冰冻死亡再次记录到 `Client has died, sending PlayerDeath data`，同时 `Death.GetEffectInfo()` 分别返回 `00`、`01`。该轮日志保存在 `bin/SSMP-compat/game-test/v01-host-normal-input.log`。增量锁定还原及 Release 构建再次通过，0 错误；候选 DLL 哈希与运行副本一致。
+- **退出记录**。正常输入补测结束后，该轮日志记录主动断开及停止内置服务器，并在退出时出现一次 `Client is not connected to a server, but received data, ignoring` 及角色场景映射已清空的警告。退出收尾竞态留待 V0.2 核查。
+- **伤害入口补测**。临时插件反射调用目标版本的 `DoSpecialDamage`，对 `Normal`、`Frost`、`Salt` 分别施加伤害，游戏自身继续调用死亡协程。三种情况均记录到死亡 Hook、`sending PlayerDeath data` 及复活入场，冰冻事件标志依次为 `False`、`True`、`False`；每种复活后均确认 `dead=False`、`health=10`、`CONNECTED True`。追加盐化死亡检查时，`Death.GetEffectInfo()` 返回 `00`，与死亡事件的普通死亡降级一致，随后再次复活并保持连接。日志保存在 `bin/SSMP-compat/game-test/v01-damage-paths.log`，Unity 日志为同目录 `v01-damage-paths-unity.log`。触发方式为脚本调用游戏伤害 API，场景内敌人及环境伤害的完整回归按 V0.4、V0.6 继续覆盖。
+- **最小配置回归**。已将临时 `Probe.dll` 移出 BepInEx 插件扫描目录。日志确认 `1 plugin to load`，仅加载 SSMP 及其 BouncyCastle 依赖；完整初始化、UDP 握手、本地连接和 `Bellway_City` 入场通过。用户随后手动完成移动、普攻和蓄力斩，并确认“通过”。BepInEx 仍报告 `Unable to start Unity log writer`，并行检查本轮 Unity 日志后未发现 Hook 或 SSMP 补丁失败。证据保存在 `bin/SSMP-compat/game-test/v01-minimal.log` 和 `v01-minimal-unity.log`。
+
+### V0.1 验收结论与后续范围 · 2026-12-13
+
+- **通过范围**。目标游戏、BuildID 和候选 DLL 哈希见上表。本机隔离副本的锁定还原、Release 构建、完整初始化、正常 Multiplayer Host 入口、连接保持、正常按键攻击、三种伤害类型的死亡与复活，以及最小配置玩法回归通过。
+- **证据边界**。死亡及特殊伤害通过临时插件反射调用游戏 API 触发，攻击包含用户正常按键测试。隔离副本仅对游戏程序集中的存档路径和在线存档子系统作测试专用调整，原始游戏程序集哈希复核一致。双人、远端动作和真实场景内各种敌人及环境伤害的完整覆盖留待对应阶段。
+- **遗留项**。V0.2 核查双端连接、重连、退出收尾竞态及 SSMP-003。V0.4 验收战斗和死亡的远端表现，V0.6 补齐盐化死亡、盐元素组合及新增纹章。BepInEx Unity 日志写入器错误继续记录并使用独立 Unity 日志补充诊断。首次完整编译的 25 条警告保留在构建日志，后续增量构建为 0 警告、0 错误。
+
+### SDK 与编译引用验证 · 2026-12-12
+
+- **SDK**。Windows x64 .NET SDK `9.0.321` 的归档通过 Microsoft 发布元数据中的 SHA-512 校验。仓库根目录执行 `.\bin\SSMP-compat\dotnet\dotnet.exe --list-sdks` 已确认版本。该 SDK 位于 Git 忽略的构建目录，可在后续命令中直接使用此可执行文件。[Microsoft 发布元数据](https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/9.0/releases.json)
+- **包源**。Forgejo 的包索引包含目标版本，当天查询 NuGet.org 的包索引只到 `1.2.0-silksong1.0.30000`。目标包保存在 `bin/SSMP-compat/feed/`，其 SHA-256 为 `C4A6EC270E1570A8032DEBEBBA54CDC187C7FA8407EDF282388C59462C9E4A5C`。[Forgejo 包索引](https://git.silksong-modding.org/api/packages/silksong-modding/nuget/package/silksong.gamelibs/index.json) · [NuGet.org 包索引](https://api.nuget.org/v3-flatcontainer/silksong.gamelibs/index.json)
+- **静态核对**。Steam BuildID 为 `27278562`。Forgejo 包和已安装游戏的 `Assembly-CSharp.dll` 均记录 `GAME_VERSION = 1.1.33339`，`HeroController.Die(bool, DeathTypes)` 和 `HeroNailImbuement.GetCurrentElement(bool)` 的签名一致。编译引用已公开化 `DeathTypes`，枚举值为 `Normal = 0`、`Frost = 1`、`Salt = 2`。
+- **编译验证**。`bin/SSMP-compat/reference-check/` 下的独立 `netstandard2.1` 项目从本地包源还原目标 GameLibs 和仓库所用的 `UnityEngine.Modules` `6000.0.50`，编译 `HeroController.DeathTypes.Frost` 与 `GetCurrentElement(false)` 的调用通过，Release 构建为 0 警告、0 错误。
+
+### 项目依赖验证 · 2026-12-12
+
+- **还原**。从空的独立 NuGet 缓存还原 `SSMP/SSMP.csproj`，确认 `Silksong.GameLibs` `1.2.0-silksong1.1.33339` 来自配置了该包精确映射的 Forgejo 源，内容哈希与锁文件及已验证的下载包一致。其余 39 个锁定条目与 `a6602af` 一致。随后执行 `dotnet restore .\SSMP\SSMP.csproj --locked-mode --force -p:CI=true` 通过。[Forgejo 包源](https://git.silksong-modding.org/api/packages/silksong-modding/nuget/index.json)
+- **插件编译**。检查到 `SSMP/LocalBuildProperties.props` 不存在。用 .NET SDK `9.0.321` 执行 Release 构建，现有 `LangVersion=latest` 在 `ModSettings.cs` 和 `ServerSettings.cs` 的 `field` 属性访问器报 `CS8652`。单次命令加 `-p:LangVersion=preview` 后，编译推进到 `SlashBase.cs` 的旧 `CurrentElement`，报 `CS1061`，另有一条未使用字段警告 `CS0414`。本次候选 DLL 未生成，构建日志位于 `bin/SSMP-compat/step2-restore/`。[C# `field` 说明](https://learn.microsoft.com/en-us/dotnet/csharp/whats-new/csharp-14#the-field-keyword)
+- **运行验证**。启动和单人测试待适配完成并生成候选 DLL 后执行。双人测试从 V0.2 开始，使用相同候选构建和游戏版本。
+
+完成 API 和构建适配后，从仓库根目录运行以下命令。有系统 SDK 时可用 `dotnet`，本机也可用上述 SDK 路径替换。成功构建后，产物位于 `bin/Release/netstandard2.1/`。
+
+```powershell
+dotnet restore .\SSMP\SSMP.csproj --locked-mode
+dotnet build .\SSMP\SSMP.csproj -c Release --no-restore
+```
+
+## V0.7 第三方模组核查记录
+
+| 第三方模组 | 当前证据 |
+| --- | --- |
+| SSMPEssentials 0.1.2 | 历史日志确认 `DoSpecialDamage` 补丁找不到 `isFrostDamage`。静态检查还发现自由视角引用旧的 `float` 相机边界，`xLimit` 和 `yLimit` 已变为 `MinMaxFloat`。 |
+| RebirthAnywhere 1.0.7 | 历史日志确认 `Die` 补丁找不到 `frostDeath`。静态检查还发现对旧 `DoSpecialDamage` 和 `CollectableUIMsg.Spawn` 签名的直接调用。 |
+| HornetCloakColor 1.16.1、Teleport Mod 1.2.2 | 直接游戏引用可解析，运行兼容性待测。历史日志有传送入口缺失和卡地形记录。本机对应的传送模组是 Teleport Mod。 |
+
+## SSMP-003 · 结局返主菜单后的发包故障（2026-12-13）
+
+- **用户运行反馈**。故障发生在剧情结束后返回主界面的过程中。用户报告游戏 `1.0.3` 下同一流程可以正常返回主菜单，内置服务器继续存在，再次进入存档可以回到原房间。该旧版版本号沿用用户表述，尚未用对应运行日志、BuildID 和候选 DLL 核实。本次反馈不等同于当前工作区构建的运行验收。
+- **已确认的日志故障**。提供的片段包含 471 次 `Failed to create packet`。`ServerPlayerLeaveScene.WriteData` 将 `null` 的 `SceneName` 交给 `Packet.Write(string)`，在 `Encoding.UTF8.GetBytes` 抛出异常；这是客户端向服务端发送的离场包。`CreateAndSendPacket` 捕获异常后直接返回，没有替换当前包，也没有执行发送，导致坏数据持续阻塞同包更新。随后出现服务端客户端超时和客户端退回主菜单，符合该故障链。片段未包含首次异常前的场景记录及完整启动信息。
+- **修正空值来源的推测**。`OnSceneChange` 未排除空旧场景名，`SetLeftScene` 入队前也未校验参数。`_lastScene` 和 `oldScene.name` 同为 `null` 时条件可以通过，但既然触发点在通关后，不能优先认定 `_lastScene` 从未初始化。需核对结局卸载期间的场景有效性、入场回调及 `_lastScene` 的实际变化；当前尚未证明空值首次出现在哪个回调，也未证明它来自某个第三方模组。
+- **目标程序集静态核查**。只读检查本机目标游戏 `Assembly-CSharp.dll`：`GameManager.ReturnToMainMenu` 的协程加载 `Scenes/Quit_To_Menu` 并随后激活该场景；游戏的 `IsNonGameplayScene` 包含 `Quit_To_Menu`，而 SSMP 的场景列表未包含该名称。此差异需要适配核查，但不能单独解释字符串为何变为 `null`，也不能据此确认实际结局路径的完整场景顺序。本机旧版 GameLibs 仅提供已去除方法实现的引用程序集，无法用它比较新旧版本的运行控制流。
+- **服务器生命周期约束**。`UiManager.OnReturnToMainMenu` 当前同时触发客户端断开和停止内置服务器，`ModServerManager` 将停服事件绑定到 `Stop`。因此不能把结局返菜单统一改接到该回调来消除报错。修复应保留用户描述的旧版结局行为：正常返主菜单、内置服务器和房间继续存在、再次进入存档后恢复房间内玩法；主动停服及应用退出仍按各自入口处理。当前没有证据证明结局本身应主动断开客户端，保留连接与重连的具体实现需根据实际流程决定。
+- **阶段与验证**。归入 V0.2 基础联机的 P1 回归项，并覆盖 V0.5 的离场及再入场状态清理。最初分析时仅检查日志、源码和目标程序集，未修改业务代码或运行游戏；后续候选实现与构建见上方“V0.2 首轮实现与候选”。下一次按 TESTING.md 的 C 批次记录完整结局流程：离开最后一个有效玩法场景、结局/字幕/过渡场景、主菜单停留至少 15 秒、重新进入存档；核对无空离场包、无刷错和超时、服务器保持运行、远端玩家得到正确离场及再入场更新。不同结局分别验证，普通菜单退出与主动停服单独回归。

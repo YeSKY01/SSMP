@@ -168,6 +168,11 @@ internal class ClientManager : IClientManager {
     /// </summary>
     private bool _sceneHostDetermined;
 
+    /// <summary>
+    /// Whether connection-specific hooks and packet handlers have been installed.
+    /// </summary>
+    private bool _hooksRegistered;
+
     #endregion
 
     #region IClientManager properties
@@ -277,10 +282,8 @@ internal class ClientManager : IClientManager {
 
         // Register handlers for events from UI
         _uiManager.RequestClientConnectEvent +=
-            (address, port, username, transportType, autoConnect, fallbackAddress) => {
-                _autoConnect = autoConnect;
-                Connect(address, port, username, transportType, fallbackAddress);
-            };
+            (address, port, username, transportType, autoConnect, fallbackAddress) =>
+                Connect(address, port, username, transportType, autoConnect, fallbackAddress);
         _uiManager.RequestClientDisconnectEvent += Disconnect;
         _uiManager.RequestServerStartHostEvent += (_, _, _, _, _) => { _saveManager.IsHostingServer = true; };
         _uiManager.RequestServerStopHostEvent += () => { _saveManager.IsHostingServer = false; };
@@ -303,6 +306,11 @@ internal class ClientManager : IClientManager {
     /// Register the hooks of the client manager and the internal instances.
     /// </summary>
     private void RegisterHooks() {
+        if (_hooksRegistered) {
+            return;
+        }
+
+        _hooksRegistered = true;
         // Have internal components register their hooks
         _playerManager.RegisterHooks();
         _animationManager.RegisterHooks();
@@ -331,6 +339,11 @@ internal class ClientManager : IClientManager {
     /// Deregister the hooks of the client manager and the internal instances.
     /// </summary>
     private void DeregisterHooks() {
+        if (!_hooksRegistered) {
+            return;
+        }
+
+        _hooksRegistered = false;
         // Have internal components deregister their hooks
         _playerManager.DeregisterHooks();
         _animationManager.DeregisterHooks();
@@ -473,14 +486,29 @@ internal class ClientManager : IClientManager {
     /// <param name="port">The port of the server.</param>
     /// <param name="username">The username of the client.</param>
     /// <param name="transportType">The transport type to use.</param>
+    /// <param name="autoConnect">Whether this is the local client of a newly hosted server.</param>
     /// <param name="fallbackAddress">Optional fallback address for hole punching.</param>
     private void Connect(
         string address,
         int port,
         string username,
         TransportType transportType,
+        bool autoConnect,
         string? fallbackAddress = null
     ) {
+        if (_netClient.ConnectionStatus == ClientConnectionStatus.Connecting) {
+            Logger.Warn("Connection attempt already in progress, ignoring duplicate request");
+            return;
+        }
+
+        // Stop the old session before storing metadata for its replacement.
+        if (_netClient.IsConnected) {
+            Logger.Info("Client was already connected, disconnecting first");
+            Disconnect();
+        }
+
+        _autoConnect = autoConnect;
+
         // Store fallback address for potential retry on failure
         _lastFallbackAddress = fallbackAddress;
         // If we are hosting and using Steam, we need to connect to our own Steam ID
@@ -496,16 +524,9 @@ internal class ClientManager : IClientManager {
             Logger.Info($"Connecting client to server: {address}:{port} as {username}{fallbackString}");
         }
 
-        // Stop existing client
-        if (_netClient.IsConnected) {
-            Logger.Info("Client was already connected, disconnecting first");
-            Disconnect();
-        }
-
         // Store username, so we know what to send the server if we are connected
         _username = username;
 
-        // Create the appropriate transport
         // Create the appropriate transport
         IEncryptedTransport transport = transportType switch {
             TransportType.Udp => new UdpEncryptedTransport(),
@@ -533,7 +554,10 @@ internal class ClientManager : IClientManager {
             // Send the server that we are disconnecting
             Logger.Info("Sending PlayerDisconnect packet");
             _netClient.UpdateManager.SetPlayerDisconnect();
+        }
 
+        // A pending handshake must also be cancellable when leaving the multiplayer menu.
+        if (_netClient.ConnectionStatus != ClientConnectionStatus.NotConnected) {
             InternalDisconnect();
         }
     }
@@ -545,6 +569,11 @@ internal class ClientManager : IClientManager {
         Logger.Info("Disconnecting from server");
 
         _autoConnect = false;
+        _lastScene = null;
+        _sceneHostDetermined = false;
+        _lastPositionStopwatch.Reset();
+        _lastPosition = default;
+        _lastScale = default;
 
         _netClient.Disconnect();
 
@@ -571,8 +600,10 @@ internal class ClientManager : IClientManager {
         }
 
         // Deregister the hooks and handlers
-        DeregisterHooks();
-        DeregisterPacketHandlers();
+        if (_hooksRegistered) {
+            DeregisterHooks();
+            DeregisterPacketHandlers();
+        }
 
         try {
             DisconnectEvent?.Invoke();
@@ -588,6 +619,10 @@ internal class ClientManager : IClientManager {
     /// </summary>
     /// <param name="result">The result of the failed connection.</param>
     private void OnConnectFailed(ConnectionFailedResult result) {
+        if (_hooksRegistered) {
+            Logger.Warn("Cleaning up partially initialized client connection");
+            InternalDisconnect();
+        }
         _uiManager.OnFailedConnect(result, _lastFallbackAddress);
 
         if (result.Reason == ConnectionFailedReason.InvalidAddons) {
@@ -684,7 +719,7 @@ internal class ClientManager : IClientManager {
                         // entering the world
                         if (saveSelected) {
                             _netClient.UpdateManager.AddPlayerSettingUpdate(
-                                crestType: CrestTypeExt.FromInternal(PlayerData.instance.CurrentCrestID)
+                                crestType: CrestTypeExt.ForNetworking(PlayerData.instance.CurrentCrestID)
                             );
                             return;
                         }
@@ -695,7 +730,7 @@ internal class ClientManager : IClientManager {
             }
         } else {
             _netClient.UpdateManager.AddPlayerSettingUpdate(
-                crestType: CrestTypeExt.FromInternal(PlayerData.instance.CurrentCrestID)
+                crestType: CrestTypeExt.ForNetworking(PlayerData.instance.CurrentCrestID)
             );
         }
 
@@ -1168,7 +1203,7 @@ internal class ClientManager : IClientManager {
     /// <param name="oldScene">The old scene instance.</param>
     /// <param name="newScene">The new scene instance.</param>
     private void OnSceneChange(Scene oldScene, Scene newScene) {
-        Logger.Info($"Scene changed from {oldScene.name} to {newScene.name}");
+        Logger.Info($"Scene changed from '{oldScene.name ?? "<null>"}' (valid: {oldScene.IsValid()}) to '{newScene.name ?? "<null>"}', last announced: '{_lastScene ?? "<none>"}'");
         Logger.Debug($"  Current scene: {SceneManager.GetActiveScene().name}");
 
         // Always recycle existing players, because we changed scenes
@@ -1187,11 +1222,14 @@ internal class ClientManager : IClientManager {
         // Reset the status of whether we determined the scene host or not
         _sceneHostDetermined = false;
 
-        // If the old scene is a gameplay scene, we need to notify the server that we left
-        if (!SceneUtil.IsNonGameplayScene(oldScene.name) && oldScene.name == _lastScene) {
-            Logger.Debug("Left scene, sending to server");
-            _netClient.UpdateManager.SetLeftScene(oldScene.name);
+        // Leave the last scene we actually announced, even if Unity has already unloaded oldScene.
+        // Menu/cinematic transitions must not invent a new gameplay scene or stop the room.
+        if (!SceneUtil.IsNonGameplayScene(_lastScene)) {
+            Logger.Debug($"Left announced scene {_lastScene}, sending to server (Unity old scene: {oldScene.name})");
+            _netClient.UpdateManager.SetLeftScene(_lastScene!);
         }
+
+        _lastScene = null;
     }
 
     /// <summary>
@@ -1253,7 +1291,10 @@ internal class ClientManager : IClientManager {
 
         Logger.Debug($"OnEnterScene, scene: {sceneName}");
 
-        _lastScene = sceneName;
+        if (!_netClient.IsConnected || SceneUtil.IsNonGameplayScene(sceneName)) {
+            Logger.Debug("Skipping EnterScene outside a connected gameplay scene");
+            return;
+        }
 
         // Set some default values for the packet variables in case we don't have a HeroController instance
         // This might happen when we are in a non-gameplay scene without the knight
@@ -1271,14 +1312,18 @@ internal class ClientManager : IClientManager {
             animationClipId = (ushort) AnimationManager.GetCurrentAnimationClip();
         }
 
-        Logger.Debug($"Sending EnterScene packet");
+        var crestType = CrestTypeExt.ForNetworking(PlayerData.instance.CurrentCrestID);
+        Logger.Info($"Sending scene-entry crest snapshot: {crestType}, scene: {sceneName}");
 
-        _netClient.UpdateManager.SetEnterSceneData(
-            SceneUtil.GetCurrentSceneName(),
+        _netClient.UpdateManager.SetEnterSceneDataWithCrest(
+            sceneName,
             position,
             scale.x > 0,
-            animationClipId
+            animationClipId,
+            crestType
         );
+
+        _lastScene = sceneName;
     }
 
     /// <summary>
@@ -1374,7 +1419,7 @@ internal class ClientManager : IClientManager {
 
         Logger.Info($"Player's Crest has changed from '{currentCrestId}' to '{crestId}', networking to server");
 
-        var crestType = CrestTypeExt.FromInternal(crestId);
+        var crestType = CrestTypeExt.ForNetworking(crestId);
         _netClient.UpdateManager.AddPlayerSettingUpdate(crestType: crestType);
     }
 

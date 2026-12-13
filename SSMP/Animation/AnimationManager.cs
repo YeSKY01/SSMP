@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using HutongGames.PlayMaker.Actions;
@@ -29,6 +30,12 @@ internal class AnimationManager {
     /// animation events are logged.
     /// </summary>
     private static bool _debugLogAnimations = false;
+
+    private bool _heroHooksActive;
+    private HeroController? _hookedHero;
+    private HeroController? _pendingHero;
+    private Coroutine? _heroHookRoutine;
+    private EventRegister? _benchRegister;
     
     /// <summary>
     /// The distance threshold for playing certain effects.
@@ -842,10 +849,11 @@ internal class AnimationManager {
         EventHooks.HeroControllerDie += OnDeath;
 
         // Register FSM hooks for certain bind actions
-        HeroController.OnHeroInstanceSet += CreateHeroHooks;
-        if (HeroController.SilentInstance != null) {
-            CreateHeroHooks(HeroController.instance);
-        }
+        // OnHeroInstanceSet can run before Awake finishes (including from a singleton lookup).
+        // Start/scene entry only schedule installation; wait a frame for child FSM templates.
+        _heroHooksActive = true;
+        CustomHooks.HeroControllerStartAction += ScheduleHeroHooks;
+        CustomHooks.AfterEnterSceneHeroTransformed += ScheduleHeroHooks;
 
         EventHooks.UseLavaBell += OnMagmaBell;
 
@@ -870,7 +878,15 @@ internal class AnimationManager {
     public void DeregisterHooks() {
         SceneManager.activeSceneChanged -= OnSceneChange;
 
-        HeroController.OnHeroInstanceSet -= CreateHeroHooks;
+        _heroHooksActive = false;
+        CustomHooks.HeroControllerStartAction -= ScheduleHeroHooks;
+        CustomHooks.AfterEnterSceneHeroTransformed -= ScheduleHeroHooks;
+        if (_heroHookRoutine != null) {
+            MonoBehaviourUtil.Instance.StopCoroutine(_heroHookRoutine);
+            _heroHookRoutine = null;
+        }
+        _pendingHero = null;
+        _hookedHero = null;
         FsmStateActionInjector.UninjectAll();
 
         MagnetiteDice.Unhook();
@@ -881,10 +897,10 @@ internal class AnimationManager {
         ToolItemManager.BoundAttackToolUsed -= AttackToolUsed;
 
         // Remove listener for benching
-        var eventRegister = HeroController.SilentInstance?.gameObject.GetComponents<EventRegister>().FirstOrDefault(r => r.SubscribedEvent == "BENCHREST START");
-        if (eventRegister) {
-            eventRegister.ReceivedEvent -= OnBench;
+        if (_benchRegister) {
+            _benchRegister.ReceivedEvent -= OnBench;
         }
+        _benchRegister = null;
         
         // On.HeroAnimationController.Play -= HeroAnimationControllerOnPlay;
         // On.HeroAnimationController.PlayFromFrame -= HeroAnimationControllerOnPlayFromFrame;
@@ -1144,19 +1160,46 @@ internal class AnimationManager {
     }
 
     /// <summary>
-    /// Creates hooks for the Witch Tentacles and Shaman Cancel states in
-    /// the Bind fsm once the HeroController is ready.
+    /// Schedules one installation per hero after Start and child FSM initialization.
     /// </summary>
+    private void ScheduleHeroHooks() {
+        var hero = HeroController.UnsafeInstance;
+        if (!_heroHooksActive || !hero || hero == _hookedHero || hero == _pendingHero) {
+            return;
+        }
+
+        if (_heroHookRoutine != null) {
+            MonoBehaviourUtil.Instance.StopCoroutine(_heroHookRoutine);
+        }
+        _pendingHero = hero;
+        _heroHookRoutine = MonoBehaviourUtil.Instance.StartCoroutine(InstallHeroHooksAfterStart(hero));
+    }
+
+    private IEnumerator InstallHeroHooksAfterStart(HeroController hero) {
+        yield return null;
+
+        try {
+            if (_heroHooksActive && _netClient.IsConnected && hero && hero == HeroController.UnsafeInstance) {
+                CreateHeroHooks(hero);
+                _hookedHero = hero;
+            }
+        } finally {
+            _pendingHero = null;
+            _heroHookRoutine = null;
+        }
+    }
+
     private void CreateHeroHooks(HeroController hc) {
         // Initialize warding bell FSM if it isn't already.
         // This fills it in with the template
-        var bellFsm = HeroController.instance.bellBindFSM;
-        if (!bellFsm.fsm.initialized) {
+        var bellFsm = hc.bellBindFSM;
+        if (bellFsm && !bellFsm.fsm.initialized) {
             bellFsm.Init();
         }
 
-        CreateSkillHooks();
-        CreateToolHooks();
+        var skillsInstalled = CreateSkillHooks(hc);
+        var toolsInstalled = CreateToolHooks(hc);
+        var bindInstalled = true;
 
         // Find bind FSM
         var heroFsms = hc.GetComponents<PlayMakerFSM>();
@@ -1164,22 +1207,33 @@ internal class AnimationManager {
         var bindFsm = heroFsms.FirstOrDefault(fsm => fsm.FsmName == "Bind");
         if (bindFsm != null) {
             // Find FSM states to inject
-            var tentacles = bindFsm.GetState("Witch Tentancles!"); // no that's not a typo... at least on my end
-            FsmStateActionInjector.Inject(tentacles, OnWitchTentacles, 4);
+            bindInstalled &= FsmStateActionInjector.TryInject(bindFsm, "Witch Tentancles!", OnWitchTentacles, 4);
         
-            var shamanCancel = bindFsm.GetState("Shaman Air Cancel");
-            FsmStateActionInjector.Inject(shamanCancel, OnShamanCancel);
+            bindInstalled &= FsmStateActionInjector.TryInject(bindFsm, "Shaman Air Cancel", OnShamanCancel);
 
-            var bindInterrupt = bindFsm.GetState("Remove Silk?");
-            FsmStateActionInjector.Inject(bindInterrupt, OnBindInterrupt, 2);
+            bindInstalled &= FsmStateActionInjector.TryInject(bindFsm, "Remove Silk?", OnBindInterrupt, 2);
         } else {
+            bindInstalled = false;
             Logger.Warn("Unable to find Bind FSM to hook.");
         }
 
         // Add listener for benching
+        if (_benchRegister) {
+            _benchRegister.ReceivedEvent -= OnBench;
+        }
+        _benchRegister = null;
         var eventRegister = hc.gameObject.GetComponents<EventRegister>().FirstOrDefault(r => r.SubscribedEvent == "BENCHREST START");
         if (eventRegister) {
+            _benchRegister = eventRegister;
+            eventRegister.ReceivedEvent -= OnBench;
             eventRegister.ReceivedEvent += OnBench;
+        }
+
+        var status = $"skills={skillsInstalled}, tools={toolsInstalled}, bind={bindInstalled}, bench={eventRegister != null}";
+        if (skillsInstalled && toolsInstalled && bindInstalled && eventRegister) {
+            Logger.Info($"Hero hooks installed after Start: {status}");
+        } else {
+            Logger.Warn($"Hero hook setup degraded; unavailable hooks keep local game behavior: {status}");
         }
     }
 
@@ -1228,37 +1282,34 @@ internal class AnimationManager {
     /// <summary>
     /// Creates hooks for silk skills.
     /// </summary>
-    private void CreateSkillHooks() {
+    private bool CreateSkillHooks(HeroController hc) {
         // Silk skill injections
-        var silkSkillFsm = HeroController.instance.silkSpecialFSM;
+        var silkSkillFsm = hc.silkSpecialFSM;
         if (silkSkillFsm == null) {
             Logger.Warn("Unable to find Silk Skill FSM to hook.");
-            return;
+            return false;
         }
 
         // Thread Storm
-        var threadStormExtend = silkSkillFsm.GetState("Extend");
-        FsmStateActionInjector.Inject(threadStormExtend, OnThreadStormExtend);
+        var installed = FsmStateActionInjector.TryInject(silkSkillFsm, "Extend", OnThreadStormExtend);
 
         // Rune Rage
-        var sonarBuildArray = silkSkillFsm.GetState("Build Enemy Array");
-        FsmStateActionInjector.Inject(sonarBuildArray, OnBuildRuneRageArray);
+        installed &= FsmStateActionInjector.TryInject(silkSkillFsm, "Build Enemy Array", OnBuildRuneRageArray);
 
-        var blastEnemy = silkSkillFsm.GetState("Blast Enemy");
-        FsmStateActionInjector.Inject(blastEnemy, OnRuneBlastEnemy, 4);
+        installed &= FsmStateActionInjector.TryInject(silkSkillFsm, "Blast Enemy", OnRuneBlastEnemy, 4);
 
-        var blastRandom = silkSkillFsm.GetState("Random Blasts");
-        FsmStateActionInjector.Inject(blastRandom, OnRuneBlastRandom, 3);
+        installed &= FsmStateActionInjector.TryInject(silkSkillFsm, "Random Blasts", OnRuneBlastRandom, 3);
 
-        var blastFinished = silkSkillFsm.GetState("Silk Bomb Recover");
-        FsmStateActionInjector.Inject(blastFinished, OnRuneBlastFinished);
+        installed &= FsmStateActionInjector.TryInject(silkSkillFsm, "Silk Bomb Recover", OnRuneBlastFinished);
 
         // Pale Nails
-        var nailObject = silkSkillFsm.GetAction<SpawnObjectFromGlobalPool>("BossNeedle Cast", 5)?.gameObject.Value;
+        var nailState = silkSkillFsm.FsmStates.FirstOrDefault(state => state.Name == "BossNeedle Cast");
+        var nailSpawns = nailState?.Actions.OfType<SpawnObjectFromGlobalPool>().ToArray();
+        var nailObject = nailSpawns?.Length == 1 ? nailSpawns[0].gameObject.Value : null;
         var nailFsm = nailObject?.LocateMyFSM("Control");
         if (nailObject == null || nailFsm == null) {
-            Logger.Warn("Unable to find Pale Nail FSM to hook.");
-            return;
+            Logger.Warn($"Unable to find Pale Nail FSM or unique spawn action in '{silkSkillFsm.FsmName}/BossNeedle Cast'; skipping Pale Nail networking hook");
+            return false;
         }
 
         // Find all existing pale nails
@@ -1266,13 +1317,13 @@ internal class AnimationManager {
             nailObject
         ];
 
-        if (ObjectPool.instance.pooledObjects.TryGetValue(nailObject, out var globalPoolNails)) {
+        if (ObjectPool.instance && ObjectPool.instance.pooledObjects.TryGetValue(nailObject, out var globalPoolNails)) {
             nails.AddRange(globalPoolNails);
         }
 
         // Add injector components to all current instances of nails
         foreach (var nail in nails) {
-            var injector = nail.AddComponent<FsmActionInjectorComponent>();
+            var injector = nail.GetComponent<FsmActionInjectorComponent>() ?? nail.AddComponent<FsmActionInjectorComponent>();
             List<FsmActionInjectorComponent.Injection> injections = [
                 new() {
                     fsmName = nailFsm.FsmName,
@@ -1301,6 +1352,7 @@ internal class AnimationManager {
 
             injector.SetInjections(injections);
         }
+        return installed;
     }
 
     /// <summary>
@@ -1495,25 +1547,25 @@ internal class AnimationManager {
     /// <summary>
     /// Creates hooks for tools.
     /// </summary>
-    private void CreateToolHooks() {
+    private bool CreateToolHooks(HeroController hc) {
         MagnetiteDice.Hook(OnDiceEnable);
         MagmaBell.HookRecharge(OnMagmaBellRecharge);
 
-        var toolFsm = HeroController.instance.toolsFSM;
-        var brewBurst = toolFsm.GetState("Flea Brew Burst");
-        FsmStateActionInjector.Inject(brewBurst, OnFleaBrew, 0, "Flea Brew");
+        var toolFsm = hc.toolsFSM;
+        var installed = FsmStateActionInjector.TryInject(toolFsm, "Flea Brew Burst", OnFleaBrew, 0, "Flea Brew");
 
-        var maskFsm = HeroController.instance.gameObject
+        var maskFsm = hc.gameObject
             .FindGameObjectInChildren("Charm Effects")?
             .FindGameObjectInChildren("Fractured Mask Break")?
             .LocateMyFSM("Spawn Effect");
 
         if (maskFsm) {
-            var maskEffect = maskFsm.GetState("Instantiate Effect");
-            FsmStateActionInjector.Inject(maskEffect, OnFracturedMaskBreak, 0, "Fractured Mask Break");
+            installed &= FsmStateActionInjector.TryInject(maskFsm, "Instantiate Effect", OnFracturedMaskBreak, 0, "Fractured Mask Break");
         }
 
+        ToolItemManager.BoundAttackToolUsed -= AttackToolUsed;
         ToolItemManager.BoundAttackToolUsed += AttackToolUsed;
+        return installed;
     }
 
     /// <summary>

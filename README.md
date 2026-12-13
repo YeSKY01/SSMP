@@ -19,6 +19,8 @@ Follow the instructions for the BepInExPack on Thunderstore and once completed, 
   - Make sure that all `.dll` files are in the `SSMP` directory without any additional directories
 
 ## Usage
+For the compatibility candidate's manual test procedure and log feedback format, see [TESTING.md](TEST/TESTING.md) (Chinese).
+
 The mod can be accessed by using the "Start Multiplayer" option in the main menu of the game.
 Once the multiplayer menu is opened, you will be greeted with a dashboard from which you can choose to play online or on a local network.
 

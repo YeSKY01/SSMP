@@ -1,4 +1,5 @@
 using System.Linq;
+using SSMP.Logging;
 using SSMP.Animation;
 using SSMP.Game;
 using SSMP.Game.Client.Entity;
@@ -322,6 +323,11 @@ internal class ClientUpdateManager : UpdateManager<ServerUpdatePacket, ServerUpd
         bool scale,
         ushort animationClipId
     ) {
+        if (string.IsNullOrEmpty(sceneName)) {
+            Logger.Warn("Ignoring EnterScene with an empty scene name");
+            return;
+        }
+
         var enterSceneData = new ServerPlayerEnterScene {
             NewSceneName = sceneName,
             Position = position,
@@ -335,10 +341,31 @@ internal class ClientUpdateManager : UpdateManager<ServerUpdatePacket, ServerUpd
     }
 
     /// <summary>
+    /// Publish the loaded save's crest together with scene entry, including FullSynchronisation
+    /// joins which do not run the local save-selection callback. The send loop must not split them.
+    /// </summary>
+    public void SetEnterSceneDataWithCrest(string sceneName, Vector2 position, bool scale, ushort animationClipId, CrestType crestType) {
+        if (string.IsNullOrEmpty(sceneName)) {
+            Logger.Warn("Ignoring scene/crest snapshot with an empty scene name");
+            return;
+        }
+
+        lock (Lock) {
+            AddPlayerSettingUpdate(crestType: crestType);
+            SetEnterSceneData(sceneName, position, scale, animationClipId);
+        }
+    }
+
+    /// <summary>
     /// Set that the player has left the given scene in the current packet.
     /// </summary>
     /// <param name="sceneName">The name of the scene that the player left.</param>
     public void SetLeftScene(string sceneName) {
+        if (string.IsNullOrEmpty(sceneName)) {
+            Logger.Warn("Ignoring LeaveScene with an empty scene name");
+            return;
+        }
+
         var leaveSceneData = new ServerPlayerLeaveScene { SceneName = sceneName };
 
         lock (Lock) {

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using SSMP.Logging;
 using SSMP.Networking.Packet.Data;
 
@@ -10,6 +11,22 @@ namespace SSMP.Networking.Packet.Update;
 /// </summary>
 /// <typeparam name="TPacketId"></typeparam>
 internal abstract class UpdatePacket<TPacketId> : BasePacket<TPacketId> where TPacketId : Enum {
+    internal override bool HasData => base.HasData || _resendPacketData.Values.Any(data => data.Count != 0) || _resendAddonPacketData.Values.Any(data => data.Count != 0);
+
+    protected override bool IsAddonDataRetained(Dictionary<byte, AddonPacketData> target) =>
+        ReferenceEquals(target, AddonPacketData) || _resendAddonPacketData.Values.Any(data => ReferenceEquals(data, target));
+
+    internal override bool TakePacketData(TPacketId id, out IPacketData? data) {
+        var found = base.TakePacketData(id, out data);
+        foreach (var resent in _resendPacketData.Values) {
+            if (resent.Remove(id, out var resentData) && !found) {
+                data = resentData;
+                found = true;
+            }
+        }
+        return found;
+    }
+
     /// <summary>
     /// The sequence number of this packet.
     /// </summary>

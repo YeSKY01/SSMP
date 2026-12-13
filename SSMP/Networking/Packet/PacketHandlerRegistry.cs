@@ -1,5 +1,5 @@
 using System;
-using System.Collections.Generic;
+using System.Collections.Concurrent;
 using SSMP.Logging;
 using SSMP.Util;
 
@@ -18,7 +18,7 @@ internal class PacketHandlerRegistry<TPacketId, THandler>
     /// <summary>
     /// The registered handlers indexed by packet ID.
     /// </summary>
-    private readonly Dictionary<TPacketId, THandler> _handlers = new();
+    private readonly ConcurrentDictionary<TPacketId, THandler> _handlers = new();
     
     /// <summary>
     /// The dispatcher that handles how to call the packet handlers.
@@ -61,7 +61,7 @@ internal class PacketHandlerRegistry<TPacketId, THandler>
     /// <param name="packetId">The packet ID to deregister.</param>
     /// <returns>True if deregistration successful, false if handler didn't exist.</returns>
     public bool Deregister(TPacketId packetId) {
-        if (!_handlers.Remove(packetId)) {
+        if (!_handlers.TryRemove(packetId, out _)) {
             Logger.Warn($"Tried to remove nonexistent {_registryName} packet handler: {packetId}");
             return false;
         }
@@ -87,6 +87,12 @@ internal class PacketHandlerRegistry<TPacketId, THandler>
     /// Safely invokes a handler with exception handling.
     /// </summary>
     private void SafeInvoke(TPacketId packetId, THandler handler, Action<THandler> invoker) {
+        // A queued Unity callback may outlive its connection. A replacement registration
+        // belongs to a different session and must not receive this old callback either.
+        if (!_handlers.TryGetValue(packetId, out var currentHandler) || !ReferenceEquals(currentHandler, handler)) {
+            return;
+        }
+
         try {
             invoker(handler);
         } catch (Exception e) {

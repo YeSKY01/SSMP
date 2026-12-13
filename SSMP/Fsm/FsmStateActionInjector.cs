@@ -90,6 +90,30 @@ internal sealed class FsmStateActionInjector : FsmStateAction {
     }
 
     /// <summary>
+    /// Install a version-sensitive state hook without aborting other independent hooks.
+    /// Missing states and changed action counts are explicit, diagnosed degradations.
+    /// </summary>
+    internal static bool TryInject(PlayMakerFSM? fsm, string stateName, Action<PlayMakerFSM> onEnter, int actionIndex = 0, string name = "Fsm Injection") {
+        if (!fsm) {
+            Logger.Warn($"Skipping FSM hook '{name}/{stateName}': FSM is unavailable");
+            return false;
+        }
+
+        if (!fsm.fsm.initialized) {
+            fsm.Init();
+        }
+
+        var state = fsm.FsmStates.FirstOrDefault(candidate => candidate.Name == stateName);
+        if (state == null || actionIndex < 0 || actionIndex > state.Actions.Length) {
+            Logger.Warn($"Skipping FSM hook '{fsm.FsmName}/{stateName}' at action {actionIndex}: state missing or action count changed (count={state?.Actions.Length}); available states: {string.Join(", ", fsm.FsmStates.Select(candidate => candidate.Name))}");
+            return false;
+        }
+
+        Inject(state, onEnter, actionIndex, name);
+        return true;
+    }
+
+    /// <summary>
     /// Removes all injected FSM actions
     /// </summary>
     public static void UninjectAll() {

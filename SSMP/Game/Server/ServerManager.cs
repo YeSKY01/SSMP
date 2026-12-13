@@ -493,11 +493,19 @@ internal abstract class ServerManager : IServerManager {
             if (otherPlayerData.CurrentScene.Equals(playerData.CurrentScene)) {
                 Logger.Debug($"Sending EnterScene data to {idPlayerDataPair.Key}");
 
-                _netServer.GetUpdateManagerForClient(idPlayerDataPair.Key)?.AddPlayerEnterSceneData(
+                _netServer.GetUpdateManagerForClient(idPlayerDataPair.Key)?.AddPlayerEnterSceneDataWithCrest(
                     playerData.Id,
                     playerData.Position ?? Vector2.Zero,
                     playerData.Scale,
-                    playerData.AnimationId
+                    playerData.AnimationId,
+                    playerData.CrestType
+                );
+
+                // Refresh peers already present as well: a connection snapshot can precede
+                // their loaded-save crest update or a scene transition.
+                _netServer.GetUpdateManagerForClient(playerData.Id)?.AddOtherPlayerSettingUpdateData(
+                    otherPlayerData.Id,
+                    crestType: otherPlayerData.CrestType
                 );
 
                 Logger.Debug($"Sending that {idPlayerDataPair.Key} is already in scene to {playerData.Id}");
@@ -1030,8 +1038,6 @@ internal abstract class ServerManager : IServerManager {
             playerData.CurrentScene = "";
         }
 
-        var username = playerData.Username;
-        
         // Keep track of whether the scene that the player has left is now empty
         var isSceneNowEmpty = true;
 
@@ -1066,9 +1072,8 @@ internal abstract class ServerManager : IServerManager {
                     Logger.Info($"  {idPlayerDataPair.Key} has become scene host");
                 }
 
-                if (disconnected) {
-                    updateManager?.AddPlayerDisconnectData(id, username, timeout);
-                } else {
+                // Disconnect is broadcast to every player by ProcessPlayerDisconnect.
+                if (!disconnected) {
                     updateManager?.AddPlayerLeaveSceneData(id, sceneName);
                 }
             }
@@ -1124,9 +1129,8 @@ internal abstract class ServerManager : IServerManager {
             );
         }
 
-        // Now remove the client from the player data mapping
-        _playerData.TryRemove(id, out _);
-        
+        // Keep the record until scene cleanup (including host transfer) has finished.
+        // HandlePlayerLeaveScene removes it after using its scene and host state.
         HandlePlayerLeaveScene(id, true, timeout);
 
         try {

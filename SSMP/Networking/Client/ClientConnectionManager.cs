@@ -37,6 +37,16 @@ internal class ClientConnectionManager : ConnectionManager {
     public bool AllowAddonChunks { get; set; }
 
     /// <summary>
+    /// Captured by queued handshake callbacks so a cancelled attempt cannot accept a later connection.
+    /// </summary>
+    public Func<bool>? IsCurrentConnection { get; set; }
+
+    /// <summary>
+    /// Routes complete addon envelopes through the client's connection-ready queue.
+    /// </summary>
+    public event Action<ChunkAddonData>? AddonChunkReceivedEvent;
+
+    /// <summary>
     /// Construct the connection manager with the given packet manager and chunk sender, and receiver instances.
     /// Will register handlers for handshake traffic and for the reused connection-packet chunk transport.
     /// </summary>
@@ -114,7 +124,12 @@ internal class ClientConnectionManager : ConnectionManager {
 
         var packetData = connectionPacket.GetPacketData();
         if (packetData.ContainsKey(ClientConnectionPacketId.ServerInfo)) {
-            PacketManager.HandleClientConnectionPacket(connectionPacket);
+            // The transport is authenticated and the server has accepted us. Larger
+            // envelopes may now arrive, but still wait for main-thread addon setup.
+            if (((ServerInfo) packetData[ClientConnectionPacketId.ServerInfo]).ConnectionResult == ServerConnectionResult.Accepted) {
+                _chunkReceiver.MaxAllowedChunkSize = ConnectionManager.MaxChunkSize;
+            }
+            PacketManager.HandleClientConnectionPacket(connectionPacket, IsCurrentConnection);
             return;
         }
 
@@ -123,12 +138,14 @@ internal class ClientConnectionManager : ConnectionManager {
             return;
         }
 
-        if (!AllowAddonChunks) {
-            Logger.Warn("Discarded chunked addon payload before the client completed connection setup");
+        var chunkAddonData = (ChunkAddonData) chunkAddonDataRaw;
+        AddonChunkReceivedEvent?.Invoke(chunkAddonData);
+    }
+
+    public void DispatchAddonChunk(ChunkAddonData chunkAddonData, Func<bool> isCurrentConnection) {
+        if (!AllowAddonChunks || !isCurrentConnection()) {
             return;
         }
-
-        var chunkAddonData = (ChunkAddonData) chunkAddonDataRaw;
         if (!ClientConnectionPacket.AddonPacketInfoDict.TryGetValue(chunkAddonData.AddonId, out var addonPacketInfo)) {
             Logger.Warn($"Received chunked addon payload for unknown addon ID {chunkAddonData.AddonId}");
             return;
@@ -137,7 +154,7 @@ internal class ClientConnectionManager : ConnectionManager {
         var packetDataInstance = addonPacketInfo.PacketDataInstantiator.Invoke(chunkAddonData.PacketId);
         packetDataInstance.ReadData(new Packet.Packet(chunkAddonData.Payload));
         PacketManager.HandleClientAddonPacketSingle(
-            chunkAddonData.AddonId, chunkAddonData.PacketId, packetDataInstance
+            chunkAddonData.AddonId, chunkAddonData.PacketId, packetDataInstance, isCurrentConnection
         );
     }
 }

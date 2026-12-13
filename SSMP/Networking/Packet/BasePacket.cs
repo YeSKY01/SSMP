@@ -43,6 +43,21 @@ internal abstract class BasePacket<TPacketId> where TPacketId : Enum {
     protected bool IsAllPacketDataCached;
 
     /// <summary>
+    /// Receive-side option for the client handshake: retain framed addon bytes until their
+    /// negotiated types and handlers have been installed. Does not change the wire format.
+    /// </summary>
+    internal bool DeferAddonData { get; set; }
+
+    private readonly List<(byte Id, byte[] Bytes, Dictionary<byte, AddonPacketData> Target)> _deferredAddonData = new();
+
+    internal virtual bool HasData => NormalPacketData.Count != 0 || AddonPacketData.Count != 0 || _deferredAddonData.Count != 0;
+
+    /// <summary>
+    /// Take transport control data without building a gameplay/addon cache prematurely.
+    /// </summary>
+    internal virtual bool TakePacketData(TPacketId id, out IPacketData? data) => NormalPacketData.Remove(id, out data);
+
+    /// <summary>
     /// Whether this packet contains data that needs to be reliable.
     /// </summary>
     public bool ContainsReliableData { get; protected set; }
@@ -352,40 +367,48 @@ internal abstract class BasePacket<TPacketId> where TPacketId : Enum {
         while (numAddonData-- > 0) {
             var addonId = packet.ReadByte();
 
-            if (!AddonPacketInfoDict.TryGetValue(addonId, out var addonPacketInfo)) {
-                // If the addon packet info for this addon could not be found, we need to throw an exception
-                throw new Exception($"Addon with ID {addonId} has no defined addon packet info");
-            }
-
             // Read the length of the addon packet data for this addon
             var addonDataLength = packet.ReadUShort();
 
             // Read exactly as many bytes as was indicated by the previously read value
             var addonDataBytes = packet.ReadBytes(addonDataLength);
 
-            // Create a new packet object with the given bytes so we can sandbox the reading
-            var addonPacket = new Packet(addonDataBytes);
-
-            // Create a new instance of AddonPacketData to read packet data into and eventually
-            // add to this packet instance's dictionary
-            var addonPacketData = new AddonPacketData(addonPacketInfo.PacketIdSize);
-
-            try {
-                ReadAddonPacketData(
-                    addonPacket,
-                    addonPacketInfo.PacketIdSize,
-                    addonPacketInfo.PacketDataInstantiator,
-                    addonPacketData.PacketData
-                );
-            } catch (Exception e) {
-                // If the addon data reading throws an exception, we skip it entirely and since
-                // we read it into a separate packet, it has no impact on the regular packet
-                Logger.Debug($"Addon with ID {addonId} has thrown an exception while reading addon packet data:\n{e}");
+            if (DeferAddonData) {
+                _deferredAddonData.Add((addonId, addonDataBytes, addonDataDict));
                 continue;
             }
 
-            addonDataDict[addonId] = addonPacketData;
+            ReadAddonData(addonId, addonDataBytes, addonDataDict);
         }
+    }
+
+    private void ReadAddonData(byte addonId, byte[] addonDataBytes, Dictionary<byte, AddonPacketData> addonDataDict) {
+        if (!AddonPacketInfoDict.TryGetValue(addonId, out var addonPacketInfo)) {
+            throw new Exception($"Addon with ID {addonId} has no defined addon packet info");
+        }
+
+        // Create a new packet object with the given bytes so we can sandbox the reading
+        var addonPacket = new Packet(addonDataBytes);
+
+        // Create a new instance of AddonPacketData to read packet data into and eventually
+        // add to this packet instance's dictionary
+        var addonPacketData = new AddonPacketData(addonPacketInfo.PacketIdSize);
+
+        try {
+            ReadAddonPacketData(
+                addonPacket,
+                addonPacketInfo.PacketIdSize,
+                addonPacketInfo.PacketDataInstantiator,
+                addonPacketData.PacketData
+            );
+        } catch (Exception e) {
+            // If the addon data reading throws an exception, we skip it entirely and since
+            // we read it into a separate packet, it has no impact on the regular packet
+            Logger.Debug($"Addon with ID {addonId} has thrown an exception while reading addon packet data:\n{e}");
+            return;
+        }
+
+        addonDataDict[addonId] = addonPacketData;
     }
 
     /// <summary>
@@ -495,6 +518,16 @@ internal abstract class BasePacket<TPacketId> where TPacketId : Enum {
     /// indicating that this cache is now available.
     /// </summary>
     protected virtual void CacheAllPacketData() {
+        // This is reached only when gameplay is dispatched, after connection setup.
+        // Do not decode resend dictionaries already removed by duplicate suppression.
+        foreach (var deferred in _deferredAddonData) {
+            if (IsAddonDataRetained(deferred.Target)) {
+                ReadAddonData(deferred.Id, deferred.Bytes, deferred.Target);
+            }
+        }
+        _deferredAddonData.Clear();
+        DeferAddonData = false;
+
         // Construct a new dictionary for all the data
         CachedAllPacketData = new Dictionary<TPacketId, IPacketData>();
 
@@ -511,6 +544,8 @@ internal abstract class BasePacket<TPacketId> where TPacketId : Enum {
             CachedAllAddonData.Add(addonIdDataPair.Key, addonIdDataPair.Value);
         }
     }
+
+    protected virtual bool IsAddonDataRetained(Dictionary<byte, AddonPacketData> target) => true;
 
     /// <summary>
     /// Get an instantiation of IPacketData for the given packet ID.

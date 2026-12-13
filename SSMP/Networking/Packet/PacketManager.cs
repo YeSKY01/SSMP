@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using SSMP.Game;
 using SSMP.Logging;
 using SSMP.Networking.Packet.Connection;
 using SSMP.Networking.Packet.Data;
@@ -98,33 +99,94 @@ internal class PacketManager {
         Action<TPacketId, IPacketData> handlerAction
     ) where TPacketId : notnull {
         foreach (var packetDataPair in packetDataDict) {
-            var packetId = packetDataPair.Key;
-            var packetData = packetDataPair.Value;
+            UnpackPacketData(packetDataPair.Key, packetDataPair.Value, handlerAction);
+        }
+    }
 
-            // Check if this is a collection and if so, execute the handler for each instance in it
-            if (packetData is RawPacketDataCollection rawPacketDataCollection) {
-                foreach (var dataInstance in rawPacketDataCollection.DataInstances) {
-                    handlerAction(packetId, dataInstance);
-                }
-            } else {
-                handlerAction(packetId, packetData);
+    private static void UnpackPacketData<TPacketId>(TPacketId packetId, IPacketData packetData, Action<TPacketId, IPacketData> handlerAction) {
+        if (packetData is RawPacketDataCollection collection) {
+            foreach (var instance in collection.DataInstances) {
+                handlerAction(packetId, instance);
+            }
+        } else {
+            handlerAction(packetId, packetData);
+        }
+    }
+
+    /// <summary>
+    /// Apply crest identity before visual data while retaining the existing timing of team/skin
+    /// callbacks. Combined setting payloads must not be delivered twice with the same flags.
+    /// </summary>
+    private static IPacketData? GetSettingPart(IPacketData data, bool crestOnly) {
+        var types = data switch {
+            ClientPlayerSettingUpdate client => client.UpdateTypes,
+            ServerPlayerSettingUpdate server => server.UpdateTypes,
+            _ => throw new InvalidOperationException("Unexpected player setting payload")
+        };
+        var selected = new HashSet<PlayerSettingUpdateType>();
+        foreach (var type in types) {
+            if ((type == PlayerSettingUpdateType.Crest) == crestOnly) {
+                selected.Add(type);
             }
         }
+        if (selected.Count == 0) {
+            return null;
+        }
+        if (selected.Count == types.Count) {
+            return data;
+        }
+        return data switch {
+            ClientPlayerSettingUpdate client => new ClientPlayerSettingUpdate {
+                Id = client.Id, Self = client.Self, UpdateTypes = selected,
+                Team = client.Team, SkinId = client.SkinId, CrestType = client.CrestType
+            },
+            ServerPlayerSettingUpdate server => new ServerPlayerSettingUpdate {
+                UpdateTypes = selected, Team = server.Team, SkinId = server.SkinId, CrestType = server.CrestType
+            },
+            _ => throw new InvalidOperationException("Unexpected player setting payload")
+        };
     }
 
     #endregion
 
     #region Client-related update packet handling
 
-    public void HandleClientUpdatePacket(ClientUpdatePacket packet) {
-        UnpackPacketDataDict(
-            packet.GetPacketData(), (id, data) =>
-                _clientUpdateRegistry.Execute(id, handler => handler(data))
-        );
+    public void HandleClientUpdatePacket(ClientUpdatePacket packet, Func<bool>? isCurrentConnection = null) {
+        var data = packet.GetPacketData();
+        void Dispatch(ClientUpdatePacketId id, IPacketData value) =>
+            _clientUpdateRegistry.Execute(id, handler => {
+                if (isCurrentConnection == null || isCurrentConnection()) {
+                    handler(value);
+                }
+            });
+
+        // Create the peer record, then apply appearance metadata before scene/animation callbacks.
+        // Wire enum ordering puts PlayerSetting after PlayerUpdate and must remain unchanged.
+        if (data.TryGetValue(ClientUpdatePacketId.PlayerConnect, out var connected)) {
+            UnpackPacketData(ClientUpdatePacketId.PlayerConnect, connected, Dispatch);
+        }
+        if (data.TryGetValue(ClientUpdatePacketId.PlayerSetting, out var settings)) {
+            UnpackPacketData(ClientUpdatePacketId.PlayerSetting, settings, (id, value) => {
+                var crest = GetSettingPart(value, true);
+                if (crest != null) {
+                    Dispatch(id, crest);
+                }
+            });
+        }
+        UnpackPacketDataDict(data, (id, value) => {
+            if (id == ClientUpdatePacketId.PlayerSetting) {
+                var otherSettings = GetSettingPart(value, false);
+                if (otherSettings != null) {
+                    Dispatch(id, otherSettings);
+                }
+            } else if (id != ClientUpdatePacketId.PlayerConnect) {
+                Dispatch(id, value);
+            }
+        });
 
         foreach (var pair in packet.GetAddonPacketData()) {
             HandleClientAddonPacket(
-                pair.Key, pair.Value.PacketData, _clientAddonUpdateRegistries, "client addon update"
+                pair.Key, pair.Value.PacketData, _clientAddonUpdateRegistries, "client addon update", isCurrentConnection
             );
         }
     }
@@ -148,15 +210,19 @@ internal class PacketManager {
 
     #region Client-related connection packet handling
 
-    public void HandleClientConnectionPacket(ClientConnectionPacket packet) {
+    public void HandleClientConnectionPacket(ClientConnectionPacket packet, Func<bool>? isCurrentConnection = null) {
         UnpackPacketDataDict(
             packet.GetPacketData(), (id, data) =>
-                _clientConnectionRegistry.Execute(id, handler => handler(data))
+                _clientConnectionRegistry.Execute(id, handler => {
+                    if (isCurrentConnection == null || isCurrentConnection()) {
+                        handler(data);
+                    }
+                })
         );
 
         foreach (var pair in packet.GetAddonPacketData()) {
             HandleClientAddonPacket(
-                pair.Key, pair.Value.PacketData, _clientAddonConnectionRegistries, "client addon connection"
+                pair.Key, pair.Value.PacketData, _clientAddonConnectionRegistries, "client addon connection", isCurrentConnection
             );
         }
     }
@@ -184,9 +250,28 @@ internal class PacketManager {
     #region Server-related update packet handling
 
     public void HandleServerUpdatePacket(ushort id, ServerUpdatePacket packet) {
+        var data = packet.GetPacketData();
+        // Apply the sender's loaded-save appearance before processing its entry/first animation.
+        if (data.TryGetValue(ServerUpdatePacketId.PlayerSetting, out var settings)) {
+            UnpackPacketData(ServerUpdatePacketId.PlayerSetting, settings,
+                (packetId, value) => {
+                    var crest = GetSettingPart(value, true);
+                    if (crest != null) {
+                        _serverUpdateRegistry.Execute(packetId, handler => handler(id, crest));
+                    }
+                });
+        }
         UnpackPacketDataDict(
-            packet.GetPacketData(), (packetId, data) =>
-                _serverUpdateRegistry.Execute(packetId, handler => handler(id, data))
+            data, (packetId, value) => {
+                if (packetId == ServerUpdatePacketId.PlayerSetting) {
+                    var otherSettings = GetSettingPart(value, false);
+                    if (otherSettings != null) {
+                        _serverUpdateRegistry.Execute(packetId, handler => handler(id, otherSettings));
+                    }
+                } else {
+                    _serverUpdateRegistry.Execute(packetId, handler => handler(id, value));
+                }
+            }
         );
 
         foreach (var pair in packet.GetAddonPacketData()) {
@@ -258,7 +343,8 @@ internal class PacketManager {
         byte addonId,
         Dictionary<byte, IPacketData> packetDataDict,
         Dictionary<byte, PacketHandlerRegistry<byte, ClientPacketHandler>> registryDict,
-        string registryName
+        string registryName,
+        Func<bool>? isCurrentConnection = null
     ) {
         if (!registryDict.TryGetValue(addonId, out var registry)) {
             Logger.Warn($"There is no {registryName} handler registry for addon ID {addonId}");
@@ -267,7 +353,11 @@ internal class PacketManager {
 
         UnpackPacketDataDict(
             packetDataDict, (packetId, data) =>
-                registry.Execute(packetId, handler => handler(data))
+                registry.Execute(packetId, handler => {
+                    if (isCurrentConnection == null || isCurrentConnection()) {
+                        handler(data);
+                    }
+                })
         );
     }
 
@@ -276,14 +366,19 @@ internal class PacketManager {
         byte packetId,
         IPacketData packetData,
         Dictionary<byte, PacketHandlerRegistry<byte, ClientPacketHandler>> registryDict,
-        string registryName
+        string registryName,
+        Func<bool>? isCurrentConnection = null
     ) {
         if (!registryDict.TryGetValue(addonId, out var registry)) {
             Logger.Warn($"There is no {registryName} handler registry for addon ID {addonId}");
             return;
         }
 
-        registry.Execute(packetId, handler => handler(packetData));
+        registry.Execute(packetId, handler => {
+            if (isCurrentConnection == null || isCurrentConnection()) {
+                handler(packetData);
+            }
+        });
     }
 
     private static void RegisterClientAddonHandler(
@@ -402,9 +497,9 @@ internal class PacketManager {
 
     public void ClearClientAddonUpdatePacketHandlers() => _clientAddonUpdateRegistries.Clear();
 
-    public void HandleClientAddonPacketSingle(byte addonId, byte packetId, IPacketData packetData) =>
+    public void HandleClientAddonPacketSingle(byte addonId, byte packetId, IPacketData packetData, Func<bool>? isCurrentConnection = null) =>
         HandleClientAddonPacketSingle(
-            addonId, packetId, packetData, _clientAddonUpdateRegistries, "client addon update"
+            addonId, packetId, packetData, _clientAddonUpdateRegistries, "client addon update", isCurrentConnection
         );
 
     public void RegisterClientAddonConnectionPacketHandler(byte addonId, byte packetId, ClientPacketHandler handler) =>

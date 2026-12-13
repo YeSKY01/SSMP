@@ -45,6 +45,7 @@ public partial class SSMPPlugin : BaseUnityPlugin {
 
         _gameManager = new Game.GameManager();
         _gameManager.Initialize();
+        Logging.Logger.Info("SSMP initialization complete");
     }
 
     private void OnApplicationQuit() {

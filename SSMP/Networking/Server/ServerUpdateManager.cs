@@ -180,6 +180,17 @@ internal class ServerUpdateManager : UpdateManager<ClientUpdatePacket, ClientUpd
     }
 
     /// <summary>
+    /// Include the authoritative crest in an existing setting packet before announcing scene entry.
+    /// No fields are added to PlayerConnect or PlayerEnterScene.
+    /// </summary>
+    public void AddPlayerEnterSceneDataWithCrest(ushort id, Vector2 position, bool scale, ushort animationClipId, CrestType crestType) {
+        lock (Lock) {
+            AddOtherPlayerSettingUpdateData(id, crestType: crestType);
+            AddPlayerEnterSceneData(id, position, scale, animationClipId);
+        }
+    }
+
+    /// <summary>
     /// Add player already in scene data to the current packet.
     /// </summary>
     /// <param name="playerEnterSceneList">An enumerable of ClientPlayerEnterScene instances to add.</param>

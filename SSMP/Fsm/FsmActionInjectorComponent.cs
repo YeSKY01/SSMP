@@ -45,6 +45,7 @@ internal class FsmActionInjectorComponent : MonoBehaviour {
     /// </summary>
     /// <param name="injections">The injections for this Object and any future copies.</param>
     public void SetInjections(List<Injection> injections) {
+        _injected = false;
         // Set injections and index
         _injections = injections;
         injectionIndex = AllInjections.Count + 1;
@@ -65,9 +66,7 @@ internal class FsmActionInjectorComponent : MonoBehaviour {
         foreach (var injection in _injections) {
             // Locate and patch the FSM
             var fsm = gameObject.LocateMyFSM(injection.fsmName);
-            var state = fsm.GetState(injection.fsmStateName);
-
-            FsmStateActionInjector.Inject(state, injection.Hook, injection.actionIndex, injection.hookName);
+            FsmStateActionInjector.TryInject(fsm, injection.fsmStateName, injection.Hook, injection.actionIndex, injection.hookName);
         }
 
         _injected = true;
