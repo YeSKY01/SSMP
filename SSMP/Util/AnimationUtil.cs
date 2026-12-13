@@ -8,6 +8,19 @@ using Logger = SSMP.Logging.Logger;
 namespace SSMP.Util;
 
 public static class AnimationUtil {
+    private static tk2dSpriteAnimation? _linecasterLibrary;
+
+    internal static tk2dSpriteAnimationClip? FindLinecasterClip(string clipName) {
+        if (_linecasterLibrary == null) {
+            foreach (var animator in HeroController.instance.GetComponentsInChildren<tk2dSpriteAnimator>(true)) {
+                if (animator.Library != null && animator.Library.GetClipByName("Linecaster Charge") != null) {
+                    _linecasterLibrary = animator.Library;
+                    break;
+                }
+            }
+        }
+        return _linecasterLibrary != null ? _linecasterLibrary.GetClipByName(clipName) : null;
+    }
     /// <summary>
     /// Execute the given action after the given delay in seconds. Will start a coroutine that waits for the delay,
     /// then invokes the action.

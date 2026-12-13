@@ -16,6 +16,8 @@ namespace SSMP.Hooks;
 /// functionality.
 /// </summary>
 public static class EventHooks {
+    // Valid only while notifying the existing death event. Restore on nested callbacks as well.
+    internal static int? CurrentDeathType { get; private set; }
     /// <summary>
     /// The binding flags for obtaining certain types for hooking.
     /// </summary>
@@ -84,6 +86,11 @@ public static class EventHooks {
     /// Hook for HeroController.Die
     /// </summary>
     private static Hook? _heroControllerDieHook;
+    // A named original delegate avoids a generic instantiation over the game's private DeathTypes enum.
+    private delegate IEnumerator OrigHeroControllerDie(HeroController self, bool nonLethal, HeroController.DeathTypes deathType);
+    private static Hook? _seafarerTearConsumePipHook;
+
+    internal static event Action? SeafarerHeavyTear;
 
     /// <summary>
     /// Hook for HeroControllerUseLavaBell
@@ -331,6 +338,12 @@ public static class EventHooks {
             OnHeroControllerDie
         );
 
+        _seafarerTearConsumePipHook = new Hook(
+            typeof(HeroController).GetMethod(nameof(HeroController.SeafarerTearConsumePip), BindingFlags,
+                null, Type.EmptyTypes, null),
+            OnSeafarerTearConsumePip
+        );
+
         _heroControllerUseLavaBellHook = new Hook(
             typeof(HeroController).GetMethod(nameof(HeroController.UseLavaBell), BindingFlags),
             OnUseLavaBell
@@ -504,15 +517,28 @@ public static class EventHooks {
     }
 
     private static IEnumerator OnHeroControllerDie(
-        Func<HeroController, bool, HeroController.DeathTypes, IEnumerator> orig,
+        OrigHeroControllerDie orig,
         HeroController self,
         bool nonLethal,
         HeroController.DeathTypes deathType
         ) {
-        // Keep the existing event and packet format while preserving the game's death variant locally.
-        HeroControllerDie?.Invoke(nonLethal, deathType == HeroController.DeathTypes.Frost);
+        var previousDeathType = CurrentDeathType;
+        CurrentDeathType = (int)deathType;
+        try {
+            HeroControllerDie?.Invoke(nonLethal, deathType == HeroController.DeathTypes.Frost);
+        } finally {
+            CurrentDeathType = previousDeathType;
+        }
 
         return orig(self, nonLethal, deathType);
+    }
+
+    private static bool OnSeafarerTearConsumePip(Func<HeroController, bool> orig, HeroController self) {
+        var consumed = orig(self);
+        if (consumed) {
+            SeafarerHeavyTear?.Invoke();
+        }
+        return consumed;
     }
 
     private static void OnUseLavaBell(Action<HeroController> orig, HeroController self) {

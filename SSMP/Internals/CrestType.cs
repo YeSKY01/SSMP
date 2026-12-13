@@ -18,7 +18,11 @@ public enum CrestType : byte {
     Architect,
     Shaman,
     Cursed,
-    Cloakless
+    Cloakless,
+    /// <summary>Sea of Sorrow's Seafarer crest.</summary>
+    Seafarer,
+    /// <summary>Upgraded Seafarer crest; uses the same hero animation config.</summary>
+    SeafarerV2
 }
 
 /// <summary>
@@ -73,6 +77,10 @@ public static class CrestTypeExt {
                 return "Cursed";
             case CrestType.Cloakless:
                 return "Cloakless";
+            case CrestType.Seafarer:
+                return "Seafarer";
+            case CrestType.SeafarerV2:
+                return "Seafarer_v2";
             default:
                 throw new InvalidOperationException("Supplied CrestType does not exist!");
         }
@@ -109,6 +117,10 @@ public static class CrestTypeExt {
                 return CrestType.Cursed;
             case "Cloakless":
                 return CrestType.Cloakless;
+            case "Seafarer":
+                return CrestType.Seafarer;
+            case "Seafarer_v2":
+                return CrestType.SeafarerV2;
             default:
                 throw new InvalidOperationException($"Supplied crestType (\"{crestId}\") does not exist!");
         }

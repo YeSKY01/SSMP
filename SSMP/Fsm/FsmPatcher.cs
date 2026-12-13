@@ -1,5 +1,9 @@
+using System;
+using System.Reflection;
+using MonoMod.RuntimeDetour;
 using SSMP.Util;
 using HutongGames.PlayMaker.Actions;
+using UnityEngine.SceneManagement;
 using Logger = SSMP.Logging.Logger;
 
 namespace SSMP.Fsm;
@@ -8,11 +12,20 @@ namespace SSMP.Fsm;
 /// Class for patching functionality of PlayMaker FSMs.
 /// </summary>
 internal class FsmPatcher {
+    private Hook? _boatPreloadHook;
+
     /// <summary>
     /// Registers the hooks necessary to patch.
     /// </summary>
     public void RegisterHooks() {
         // On.PlayMakerFSM.OnEnable += OnFsmEnable;
+        var method = typeof(StartPreloadingScene).GetMethod(
+            nameof(StartPreloadingScene.OnEnter),
+            BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly,
+            null, Type.EmptyTypes, null
+        ) ?? throw new MissingMethodException(typeof(StartPreloadingScene).FullName, nameof(StartPreloadingScene.OnEnter));
+        _boatPreloadHook ??= new Hook(method, OnStartPreloadingScene);
+        Logger.Info("Installed Bay boat preload compatibility hook (StartPreloadingScene.OnEnter)");
     }
 
     /// <summary>
@@ -20,6 +33,56 @@ internal class FsmPatcher {
     /// </summary>
     public void DeregisterHooks() {
         // On.PlayMakerFSM.OnEnable -= OnFsmEnable;
+        _boatPreloadHook?.Dispose();
+        _boatPreloadHook = null;
+    }
+
+    /// <summary>
+    /// The 1.1.33339 boat FSM preloads Single, then uses BeginSceneTransition (Additive).
+    /// Correct only this known path before the operation starts; keep the original action and Finish call.
+    /// </summary>
+    private static void OnStartPreloadingScene(Action<StartPreloadingScene> orig, StartPreloadingScene self) {
+        var mode = self.LoadMode?.Value;
+        var owner = self.Fsm?.GameObject;
+        var sourceScene = owner ? owner.scene.name : null;
+        var targetScene = self.SceneName?.Value;
+        if (mode is not LoadSceneMode loadMode || !ShouldUseAdditiveBoatPreload(
+                sourceScene, targetScene, owner ? owner.name : null,
+                self.Fsm?.Name, self.State?.Name, loadMode)) {
+            orig(self);
+            return;
+        }
+
+        Logger.Info($"Correcting Bay boat preload Single -> Additive: {sourceScene} -> {targetScene}");
+        PreloadBoatAdditively(orig, self);
+    }
+
+    private static void PreloadBoatAdditively(Action<StartPreloadingScene> orig, StartPreloadingScene self) {
+        // Pass Additive to the original SpawnPreloader without changing serialized FSM data or a shared variable.
+        var configuredMode = self.LoadMode;
+        self.LoadMode = new HutongGames.PlayMaker.FsmEnum {
+            EnumType = typeof(LoadSceneMode),
+            Value = LoadSceneMode.Additive,
+        };
+        try {
+            orig(self);
+        } finally {
+            self.LoadMode = configuredMode;
+        }
+    }
+
+    /// <summary>
+    /// Match the inspected boat/shop return state, excluding Single cinematic loads such as the submarine.
+    /// </summary>
+    internal static bool ShouldUseAdditiveBoatPreload(
+        string? sourceScene, string? targetScene, string? ownerName, string? fsmName, string? stateName,
+        LoadSceneMode mode) {
+        return mode == LoadSceneMode.Single
+               && sourceScene?.StartsWith("Bay_", StringComparison.Ordinal) == true
+               && targetScene?.StartsWith("Bay_", StringComparison.Ordinal) == true
+               && (ownerName == "Bay Boatbug Boat" || ownerName == "Bay Boatbug Shop")
+               && fsmName == "Control"
+               && stateName == "Return Leave 2";
     }
 
     /// <summary>

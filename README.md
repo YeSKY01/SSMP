@@ -20,7 +20,7 @@ Follow the instructions for the BepInExPack on Thunderstore and once completed, 
 
 ## Usage
 For the compatibility candidate's manual test procedure and log feedback format, see [TESTING.md](TEST/TESTING.md) (Chinese).
-The current V0.3–V0.5 candidate uses one [combined test sheet](TEST/V035_TESTING.md) for character, combat and map synchronisation.
+The current V0.6 R2 candidate fixes the Bay boat preload mismatch; use the [targeted boat retest and installation instructions](TEST/V06_R2_TESTING.md). The user has started R2 testing; boat acceptance remains pending. The [R1 review](TEST/V06_R1_TEST_REVIEW.md) records acceptance of the tested expansion scope and a user-approved fishing waiver because the ability is not yet available (not a gameplay test). Do not repeat R1 for the boat fix. See the [scope report](TEST/V06_REVIEW.md) for supported effects and the local-only fishing interaction fallback.
 
 The mod can be accessed by using the "Start Multiplayer" option in the main menu of the game.
 Once the multiplayer menu is opened, you will be greeted with a dashboard from which you can choose to play online or on a local network.

@@ -49,6 +49,7 @@ internal class BindBurst : Bind {
 
         // Stop regardless of if it's on or not
         StopBindBell(bindEffects);
+        bindEffects.FindGameObjectInChildren("seafarer_bind_silk")?.SetActive(false);
 
         // Play crest-specific animations
         switch (crestType) {

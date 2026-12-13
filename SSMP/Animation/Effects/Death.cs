@@ -2,6 +2,7 @@ using System.Collections;
 using System.Diagnostics.CodeAnalysis;
 using HutongGames.PlayMaker.Actions;
 using SSMP.Internals;
+using SSMP.Hooks;
 using SSMP.Util;
 using UnityEngine;
 using Logger = SSMP.Logging.Logger;
@@ -25,17 +26,25 @@ internal class Death : AnimationEffect {
 
     /// <inheritdoc/>
     public override byte[] GetEffectInfo() {
-        var frosted = HeroController.instance.cState.isFrostDeath;
+        return EncodeDeathType(EventHooks.CurrentDeathType is { } deathType ? (HeroController.DeathTypes)deathType :
+            HeroController.instance.cState.isFrostDeath ? HeroController.DeathTypes.Frost : HeroController.DeathTypes.Normal);
+    }
 
-        byte[] info = [
-            (byte)(frosted ? 1 : 0)
-        ];
-
-        return info;
+    // Preserve normal=0 and frost=1; older peers intentionally render salt=2 as normal death.
+    internal static byte[] EncodeDeathType(HeroController.DeathTypes deathType) {
+        return [(byte)(deathType switch {
+            HeroController.DeathTypes.Frost => 1,
+            HeroController.DeathTypes.Salt => 2,
+            _ => 0
+        })];
     }
 
     /// <inheritdoc/>
     public override void Play(GameObject playerObject, CrestType crestType, byte[]? effectInfo) {
+        if (effectInfo is [2]) {
+            MonoBehaviourUtil.Instance.StartCoroutine(PlaySaltDeath(playerObject));
+            return;
+        }
         // Play frost death if applicable (effect info contains a single byte with the value '1')
         if (effectInfo is [1]) {
             MonoBehaviourUtil.Instance.StartCoroutine(PlayFrostDeath(playerObject));
@@ -44,6 +53,48 @@ internal class Death : AnimationEffect {
 
         // Otherwise just play the normal animation
         MonoBehaviourUtil.Instance.StartCoroutine(PlayDeath(playerObject));
+    }
+
+    /// <summary>
+    /// Copies only the salt statue and particles. The source FSM also controls the local camera,
+    /// music, HUD and respawn, so it must never run on a remote death.
+    /// </summary>
+    private static IEnumerator PlaySaltDeath(GameObject playerObject) {
+        var state = playerObject.AddComponentIfNotPresent<RemoteDeathState>();
+        var generation = state.Begin();
+        var prefab = HeroController.instance.heroDeathSaltPrefab;
+        var statue = prefab != null ? prefab.FindGameObjectInChildren("Hornet_Frost_Death") : null;
+        if (prefab == null || statue == null) {
+            Logger.Warn("Salt death statue unavailable; using normal remote death");
+            yield return PlayDeath(playerObject);
+            yield break;
+        }
+
+        var fsm = prefab.LocateMyFSM("Hero Death Anim");
+        if (fsm != null) {
+            AudioUtil.PlayAudio(fsm.GetFirstAction<AudioPlayerOneShotSingle>("Start"), playerObject);
+        }
+        // The target salt prefab has two growth emitters, then the crystal burst and statue.
+        foreach (var name in new[] { "Particle_Crystal Slow (2)", "Particle_Crystal Slow (3)" }) {
+            var particles = prefab.FindGameObjectInChildren(name);
+            if (particles != null) {
+                EffectUtils.SpawnRemoteVisual(particles, playerObject.transform, 3f);
+            }
+        }
+        yield return new WaitForSeconds(3f);
+        if (state == null || !state.IsCurrent(generation)) {
+            yield break;
+        }
+        var burst = prefab.FindGameObjectInChildren("Destroy Effects");
+        if (burst != null) {
+            EffectUtils.SpawnRemoteVisual(burst, playerObject.transform, 5f);
+        }
+        var saltStatue = EffectUtils.SpawnRemoteVisual(statue, playerObject.transform, 4.1f);
+        HidePlayer(playerObject);
+        yield return new WaitForSeconds(3f);
+        if (saltStatue != null && state != null && state.IsCurrent(generation)) {
+            saltStatue.AddComponent<SimpleFadeOut>();
+        }
     }
 
     /// <summary>

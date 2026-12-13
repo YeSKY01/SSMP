@@ -7,6 +7,27 @@ using Object = UnityEngine.Object;
 namespace SSMP.Animation.Effects;
 
 internal static class EffectUtils {
+    /// <summary>Copies checked visual children without firing camera, freeze or gameplay callbacks.</summary>
+    internal static GameObject SpawnRemoteVisual(GameObject source, Transform parent, float lifetime) {
+        var staging = new GameObject("Remote Visual Setup");
+        staging.SetActive(false);
+        staging.transform.SetParentReset(parent);
+        var copy = Object.Instantiate(source, staging.transform);
+        foreach (var animator in copy.GetComponentsInChildren<Animator>(true)) {
+            animator.fireEvents = false;
+        }
+        foreach (var component in copy.GetComponentsInChildren<MonoBehaviour>(true)) {
+            if (component is CameraShakeOnEnable or CameraControlAnimationEvents or FreezeMomentOnEnable
+                or PlayMakerFSM or DamageHero or DamageEnemies or NoiseMaker) {
+                Object.DestroyImmediate(component);
+            }
+        }
+        copy.transform.SetParent(parent, false);
+        copy.SetActive(true);
+        copy.DestroyAfterTime(lifetime);
+        Object.Destroy(staging);
+        return copy;
+    }
     /// <summary>
     /// Removes the AutoRecycleSelf component from a specified GameObject, ensuring that any active timers and
     /// subscriptions are stopped before removal.

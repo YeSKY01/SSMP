@@ -3,14 +3,14 @@ using System.Reflection;
 using System.Runtime.Loader;
 using System.Runtime.CompilerServices;
 
-if (args.Length != 2) {
-    Console.Error.WriteLine("Usage: Compatibility <built SSMP directory> <unmodified game Managed directory>");
+if (args.Length is < 2 or > 3) {
+    Console.Error.WriteLine("Usage: Compatibility <built SSMP directory> <unmodified game Managed directory> [BepInEx core directory]");
     return 2;
 }
 var pluginDir = Path.GetFullPath(args[0]);
 var managedDir = Path.GetFullPath(args[1]);
 AssemblyLoadContext.Default.Resolving += (_, name) => {
-    foreach (var dir in new[] { pluginDir, managedDir }) {
+    foreach (var dir in new[] { pluginDir, managedDir }.Concat(args.Skip(2).Select(Path.GetFullPath))) {
         var path = Path.Combine(dir, name.Name + ".dll");
         if (File.Exists(path)) return AssemblyLoadContext.Default.LoadFromAssemblyPath(path);
     }
@@ -133,6 +133,64 @@ void InstallAddonReceiver(object client, Action onAddon, Action onChat) {
 }
 
 var sceneUtil = T("Util.SceneUtil");
+// SSMP-011: a Single boat preload must match BeginSceneTransition's Additive consumer.
+var boatPatch = T("Fsm.FsmPatcher");
+var boatFlags = BindingFlags.Static | BindingFlags.NonPublic;
+var boatPredicate = boatPatch.GetMethod("ShouldUseAdditiveBoatPreload", boatFlags)!;
+var loadSceneMode = Assembly.Load("UnityEngine.CoreModule").GetType("UnityEngine.SceneManagement.LoadSceneMode", true)!;
+bool FixBoat(string? source = "Bay_Island_Test", string? target = "Bay_01", string? owner = "Bay Boatbug Boat",
+    string? fsm = "Control", string? state = "Return Leave 2", string mode = "Single") =>
+    (bool)boatPredicate.Invoke(null, new object?[] { source, target, owner, fsm, state, Enum.Parse(loadSceneMode, mode) })!;
+foreach (var source in new[] { "Bay_01", "Bay_Fort_01", "Bay_Island", "Bay_Island_Clam", "Bay_Island_Pillars",
+    "Bay_Island_Tavern", "Bay_Island_Test", "Bay_Island_Twins", "Bay_Mansion", "Bay_Open_Sea", "Bay_Raft", "Bay_Treasure_Island" }) {
+    Check(FixBoat(source: source), "Boat Single preload corrected in inspected source: " + source);
+}
+Check(FixBoat(source: "Bay_01", owner: "Bay Boatbug Shop"), "Shop boat Single preload corrected");
+Check(!FixBoat(mode: "Additive"), "Existing Additive boat preload preserved");
+Check(!FixBoat(source: null) && !FixBoat(source: "") && !FixBoat(source: "Belltown"), "Non-Bay or absent source excluded");
+Check(!FixBoat(target: null) && !FixBoat(target: "") && !FixBoat(target: "Menu_Title"), "Absent/menu target excluded");
+Check(!FixBoat(target: "Cinematic_Submarine_travel", owner: "Machine", fsm: "Sub Map", state: "Choose Scene"),
+    "Submarine Single cinematic preload preserved");
+Check(!FixBoat(owner: null) && !FixBoat(owner: "Other Boat"), "Unrelated owners excluded");
+Check(!FixBoat(fsm: null) && !FixBoat(fsm: "Dialogue") && !FixBoat(state: null) && !FixBoat(state: "Start Preload"),
+    "Unrelated FSMs and states excluded");
+if (args.Length == 3) {
+    var actionType = Assembly.Load("Assembly-CSharp").GetType("HutongGames.PlayMaker.Actions.StartPreloadingScene", true)!;
+    var onEnter = actionType.GetMethod("OnEnter", BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly,
+        null, Type.EmptyTypes, null)!;
+    Check(onEnter.ReturnType == typeof(void), "Boat hook uses declared public void OnEnter() signature");
+    var shim = boatPatch.GetMethod("PreloadBoatAdditively", boatFlags)!;
+    var action = Activator.CreateInstance(actionType)!;
+    var modeField = actionType.GetField("LoadMode")!;
+    var configured = Activator.CreateInstance(modeField.FieldType)!;
+    var valueProperty = configured.GetType().GetProperty("Value")!;
+    configured.GetType().GetProperty("EnumType")!.SetValue(configured, loadSceneMode);
+    valueProperty.SetValue(configured, Enum.Parse(loadSceneMode, "Single"));
+    modeField.SetValue(action, configured);
+    var callbackType = shim.GetParameters()[0].ParameterType;
+    var callbackArg = System.Linq.Expressions.Expression.Parameter(actionType);
+    var calls = 0;
+    foreach (var throws in new[] { false, true }) {
+        Action original = () => {
+            calls++;
+            var temporary = modeField.GetValue(action)!;
+            Check(!ReferenceEquals(temporary, configured) && valueProperty.GetValue(temporary)!.ToString() == "Additive",
+                "Original preload receives isolated Additive parameter");
+            Check(valueProperty.GetValue(configured)!.ToString() == "Single", "Shared configured variable never mutated");
+            if (throws) throw new InvalidOperationException("test preload failure");
+        };
+        var callback = System.Linq.Expressions.Expression.Lambda(callbackType,
+            System.Linq.Expressions.Expression.Invoke(System.Linq.Expressions.Expression.Constant(original)), callbackArg).Compile();
+        try {
+            shim.Invoke(null, new object[] { callback, action });
+            Check(!throws, "Original action returns normally");
+        } catch (TargetInvocationException ex) when (ex.InnerException is InvalidOperationException) {
+            Check(throws, "Original preload failure remains observable");
+        }
+        Check(ReferenceEquals(modeField.GetValue(action), configured), "Action parameter restored after original: throws=" + throws);
+    }
+    Check(calls == 2, "Preload shim calls original exactly once per attempt");
+}
 foreach (var scene in new string?[] { null, "", "Quit_To_Menu", "End_Credits_Scroll", "Opening_Sequence_Act3", "Cinematic_Submarine_travel" }) {
     Check((bool)sceneUtil.GetMethod("IsNonGameplayScene")!.Invoke(null, new object?[] { scene })!, "Non-gameplay scene: " + (scene ?? "<null>"));
 }
@@ -472,6 +530,7 @@ foreach (var swappedRoles in new[] { false, true }) {
     }
 }
 RunCombinedSyncRegression();
+RunExpansionRegression();
 Console.WriteLine("Offline regression completed; no game process or gameplay methods executed.");
 return 0;
 
@@ -572,21 +631,33 @@ void RunCombinedSyncRegression() {
                 "Map origin catches up globally while combat remains scene-local: " + label);
 
             // All existing slash flag combinations, plus normal/frost/salt-fallback death bytes.
-            foreach (var effect in Enumerable.Range(0, 16)) {
+            foreach (var effect in Enumerable.Range(0, 32)) {
                 ResetOutgoing();
                 Set(peers[sourceId], "HasMapIcon", false);
                 input = New("Networking.Client.ClientUpdateManager");
                 Call(input, "UpdatePlayerMapPosition", New("Math.Vector2", (float)effect, 2f));
                 Call(input, "UpdatePlayerAnimation", Clip("Slash"), 2, new byte[] { (byte)effect });
-                Call(input, "UpdatePlayerAnimation", Clip("Death"), 0, new byte[] { (byte)(effect % 2) });
+                Call(input, "UpdatePlayerAnimation", Clip("Death"), 0, new byte[] { (byte)(effect % 3) });
                 Send(input);
                 received = Payloads(observerId, "PlayerUpdate").Cast<object>().Single();
                 animations = (IList)Value(received, "AnimationInfos")!;
                 Check(animations.Count == 2 && (byte)Value(animations[0]!, "Frame")! == 2 &&
                       ((byte[])Value(animations[0]!, "EffectInfo")!).SequenceEqual(new byte[] { (byte)effect }) &&
-                      ((byte[])Value(animations[1]!, "EffectInfo")!).SequenceEqual(new byte[] { (byte)(effect % 2) }) &&
+                      ((byte[])Value(animations[1]!, "EffectInfo")!).SequenceEqual(new byte[] { (byte)(effect % 3) }) &&
                       Payloads(2, "PlayerUpdate").Count == 0,
                     $"Hidden map cannot suppress combat, flags={effect}: {label}");
+            }
+
+            foreach (var name in Enum.GetNames(T("Animation.AnimationClip")).SkipWhile(name => name != "SeafarerSlashHook")) {
+                ResetOutgoing();
+                input = New("Networking.Client.ClientUpdateManager");
+                Call(input, "UpdatePlayerAnimation", Clip(name), 0, new byte[] { 0x1c });
+                Send(input);
+                received = Payloads(observerId, "PlayerUpdate").Cast<object>().Single();
+                animations = (IList)Value(received, "AnimationInfos")!;
+                Check(animations.Count == 1 && Equals(Value(animations[0]!, "ClipId"), Convert.ToUInt16(Clip(name))) &&
+                      ((byte[])Value(animations[0]!, "EffectInfo")!).SequenceEqual(new byte[] { 0x1c }),
+                    "Expansion animation survives same-scene server forwarding: " + name + ", " + label);
             }
 
             // Five leave/return cycles check scene membership, single peer snapshots and host transfer.
@@ -626,6 +697,152 @@ void RunCombinedSyncRegression() {
                 Call(connection, "Dispose");
             }
         }
+    }
+}
+
+void RunExpansionRegression() {
+    Check(crestType.GetMethod("ForNetworking", BindingFlags.Static | BindingFlags.NonPublic)!.Invoke(null, new object[] { "Seafarer" })!.ToString() == "Seafarer",
+        "Target Seafarer crest no longer falls back to Hunter for networking");
+    foreach (var scene in new[] { "Bay_01", "Bay_Open_Sea", "Bay_Fort_01", "Bay_Island" }) {
+        Check(!(bool)sceneUtil.GetMethod("IsNonGameplayScene")!.Invoke(null, new object[] { scene })!,
+            "Expansion gameplay scene remains eligible for entry: " + scene);
+    }
+    var game = AssemblyLoadContext.Default.LoadFromAssemblyPath(Path.Combine(managedDir, "Assembly-CSharp.dll"));
+    var hero = game.GetType("HeroController", true)!;
+    var deathTypes = hero.GetNestedType("DeathTypes", BindingFlags.Public | BindingFlags.NonPublic)!;
+    var elements = game.GetType("NailElements", true)!;
+    var flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static;
+    var slash = T("Animation.Effects.SlashBase");
+    var effectType = T("Animation.Effects.SlashBase+SlashEffect");
+    foreach (var name in new[] { "None", "Fire", "Poison", "Salt", "FireSalt", "PoisonSalt" }) {
+        var expected = name switch { "Fire" => 4, "Poison" => 8, "Salt" => 16, "FireSalt" => 20, "PoisonSalt" => 24, _ => 0 };
+        foreach (var modifiers in Enumerable.Range(0, 4)) {
+            var set = Activator.CreateInstance(typeof(HashSet<>).MakeGenericType(effectType))!;
+            if ((modifiers & 1) != 0) Call(set, "Add", Enum.Parse(effectType, "BeastRageMode"));
+            if ((modifiers & 2) != 0) Call(set, "Add", Enum.Parse(effectType, "Longclaw"));
+            var element = Enum.Parse(elements, name);
+            slash.GetMethod("AddElementEffects", flags)!.Invoke(null, new[] { set, element });
+            var raw = New("Networking.Packet.Packet");
+            raw.GetType().GetMethod("WriteBitFlag")!.MakeGenericMethod(effectType).Invoke(raw, new[] { set });
+            var bytes = (byte[])Call(raw, "ToArray")!;
+            var read = New("Networking.Packet.Packet", bytes);
+            var decoded = read.GetType().GetMethod("ReadBitFlag")!.MakeGenericMethod(effectType).Invoke(read, null)!;
+            Check(bytes.SequenceEqual(new[] { (byte)(expected | modifiers) }) &&
+                  Equals(slash.GetMethod("GetElement", flags)!.Invoke(null, new[] { decoded }), element),
+                $"Element collection and decode preserve one-byte flags: {name}, modifiers={modifiers}");
+        }
+    }
+    var mappings = new[] { "Hunter", "Hunter_v2", "Hunter_v3", "Reaper", "Wanderer", "Warrior", "Witch", "Toolmaster", "Spell", "Cursed", "Cloakless", "Seafarer", "Seafarer_v2" };
+    foreach (var (name, value) in mappings.Select((name, value) => (name, value))) {
+        var crest = crestType.GetMethod("FromInternal")!.Invoke(null, new object[] { name })!;
+        Check(Convert.ToByte(crest) == value && (string)crestType.GetMethod("ToInternal")!.Invoke(null, new[] { crest })! == name,
+            "Crest IDs round trip without renumbering: " + name);
+    }
+
+    var hooks = T("Hooks.EventHooks");
+    var hook = hooks.GetMethod("OnHeroControllerDie", flags)!;
+    var context = hooks.GetProperty("CurrentDeathType", flags)!;
+    var deathEvent = hooks.GetEvent("HeroControllerDie")!;
+    var animationManager = RuntimeHelpers.GetUninitializedObject(T("Animation.AnimationManager"));
+    var sendingClient = Client();
+    Set(sendingClient, "ConnectionStatus", Enum.Parse(T("Networking.Client.ClientConnectionStatus"), "Connected"));
+    SetField(animationManager, "_netClient", sendingClient);
+    var originalCalls = 0;
+    foreach (var name in Enum.GetNames(deathTypes)) {
+        foreach (var nonLethal in new[] { false, true }) {
+            var variant = Enum.Parse(deathTypes, name);
+            var before = originalCalls;
+            IEnumerator originalResult = Array.Empty<object>().GetEnumerator();
+            Action onOriginal = () => {
+                Check(context.GetValue(null) == null, "Death context is restored before original method: " + name);
+                originalCalls++;
+            };
+            var delegateType = hook.GetParameters()[0].ParameterType;
+            var parameters = delegateType.GetMethod("Invoke")!.GetParameters().Select(p => System.Linq.Expressions.Expression.Parameter(p.ParameterType)).ToArray();
+            var body = System.Linq.Expressions.Expression.Block(
+                System.Linq.Expressions.Expression.Invoke(System.Linq.Expressions.Expression.Constant(onOriginal)),
+                System.Linq.Expressions.Expression.Constant(originalResult, typeof(IEnumerator)));
+            var original = System.Linq.Expressions.Expression.Lambda(delegateType, body, parameters).Compile();
+            var callbacks = 0;
+            Action<bool, bool> handler = (nl, frost) => {
+                Check(nl == nonLethal && frost == (name == "Frost") && Equals(context.GetValue(null), Convert.ToInt32(variant)),
+                    "Existing death event retains arguments and exact scoped variant: " + name);
+                var bytes = (byte[])T("Animation.Effects.Death").GetMethod("EncodeDeathType", flags)!.Invoke(null, new[] { variant })!;
+                Check(bytes.SequenceEqual(new[] { (byte)(name == "Frost" ? 1 : name == "Salt" ? 2 : 0) }),
+                    "Death effect retains legacy values and distinguishes salt: " + name);
+                var sendUpdates = sendingClient.GetType().GetProperty("UpdateManager")!.GetValue(sendingClient)!;
+                Call(sendUpdates, "Reset");
+                Call(animationManager, "OnDeath", nl, frost);
+                var serialized = ParseUpdate(PacketOf(sendUpdates));
+                var data = (IDictionary)Call(serialized, "GetPacketData")!;
+                var update = data[Id("Update.ServerUpdatePacketId", "PlayerUpdate")]!;
+                var infos = (IList)update.GetType().GetProperty("AnimationInfos")!.GetValue(update)!;
+                Check(infos.Count == 1 && ((byte[])infos[0]!.GetType().GetProperty("EffectInfo")!.GetValue(infos[0])!).SequenceEqual(bytes),
+                    "Actual death sender serializes the scoped variant: " + name);
+                callbacks++;
+            };
+            deathEvent.AddEventHandler(null, handler);
+            try {
+                var result = hook.Invoke(null, new object?[] { original, null, nonLethal, variant });
+                Check(ReferenceEquals(result, originalResult) && callbacks == 1 && originalCalls == before + 1 && context.GetValue(null) == null,
+                    "Death hook preserves original result and call count: " + name);
+            } finally {
+                deathEvent.RemoveEventHandler(null, handler);
+            }
+        }
+    }
+    var neutralDelegate = hook.GetParameters()[0].ParameterType;
+    var neutralParameters = neutralDelegate.GetMethod("Invoke")!.GetParameters().Select(p => System.Linq.Expressions.Expression.Parameter(p.ParameterType)).ToArray();
+    var neutralOriginal = System.Linq.Expressions.Expression.Lambda(neutralDelegate,
+        System.Linq.Expressions.Expression.Constant(Array.Empty<object>().GetEnumerator(), typeof(IEnumerator)), neutralParameters).Compile();
+    Action<bool, bool> nested = (_, frost) => {
+        if (!frost) {
+            Check(Equals(context.GetValue(null), 2), "Outer salt callback sees salt context");
+            hook.Invoke(null, new object?[] { neutralOriginal, null, false, Enum.Parse(deathTypes, "Frost") });
+            Check(Equals(context.GetValue(null), 2), "Nested frost callback restores outer salt context");
+        } else {
+            Check(Equals(context.GetValue(null), 1), "Nested frost callback sees frost context");
+        }
+    };
+    deathEvent.AddEventHandler(null, nested);
+    try {
+        hook.Invoke(null, new object?[] { neutralOriginal, null, false, Enum.Parse(deathTypes, "Salt") });
+        Check(context.GetValue(null) == null, "Nested death callbacks leave no stale variant");
+    } finally {
+        deathEvent.RemoveEventHandler(null, nested);
+    }
+    Action<bool, bool> throwing = (_, _) => throw new InvalidOperationException("test subscriber");
+    deathEvent.AddEventHandler(null, throwing);
+    try {
+        try {
+            hook.Invoke(null, new object?[] { neutralOriginal, null, false, Enum.Parse(deathTypes, "Salt") });
+            Check(false, "Subscriber exception must remain observable");
+        } catch (TargetInvocationException ex) when (ex.InnerException is InvalidOperationException) {
+            Check(context.GetValue(null) == null, "Subscriber exception restores death context without being swallowed");
+        }
+    } finally {
+        deathEvent.RemoveEventHandler(null, throwing);
+    }
+    Set(sendingClient, "ConnectionStatus", Enum.Parse(T("Networking.Client.ClientConnectionStatus"), "NotConnected"));
+    Call(sendingClient, "Dispose");
+    var consumeMethod = hero.GetMethod("SeafarerTearConsumePip", BindingFlags.Public | BindingFlags.Instance, null, Type.EmptyTypes, null)!;
+    Check(consumeMethod.ReturnType == typeof(bool), "Heavy tear hook uses exact public bool/no-argument signature");
+    var heavyEvent = hooks.GetEvent("SeafarerHeavyTear", flags)!;
+    var heavyCount = 0;
+    Action heavy = () => heavyCount++;
+    heavyEvent.GetAddMethod(true)!.Invoke(null, new object[] { heavy });
+    try {
+        foreach (var consumed in new[] { false, true }) {
+            var consumeHook = hooks.GetMethod("OnSeafarerTearConsumePip", flags)!;
+            var delegateType = consumeHook.GetParameters()[0].ParameterType;
+            var parameter = System.Linq.Expressions.Expression.Parameter(hero);
+            var original = System.Linq.Expressions.Expression.Lambda(delegateType, System.Linq.Expressions.Expression.Constant(consumed), parameter).Compile();
+            var before = heavyCount;
+            Check((bool)consumeHook.Invoke(null, new object?[] { original, null })! == consumed && heavyCount == before + (consumed ? 1 : 0),
+                "Heavy tear emits only after successful pip consumption: " + consumed);
+        }
+    } finally {
+        heavyEvent.GetRemoveMethod(true)!.Invoke(null, new object[] { heavy });
     }
 }
 

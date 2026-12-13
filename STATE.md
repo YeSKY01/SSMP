@@ -1,6 +1,32 @@
 # SSMP 兼容性开发状态
 
-截至 2026-12-13（北京时间），**已核查 V0.3–V0.5 R1 双端日志，用户减少部分测试量后确认全部已测功能正常，本轮三个阶段验收通过**。冰冻、盐化死亡按用户要求记为认可/免测通过，不写成实测，不再要求补测。SSMP-007/008 本次功能验收关闭；仍有已知 Pale Nail 降级，以及本轮登记的死亡收尾辅助粒子缺失（SSMP-009）、现有 UI 生命周期诊断（SSMP-010）和 Arborium 地图区域提示等非阻塞遗留。结局 C、退出尾包竞态独立保留。候选仍为 `V0.3-V0.5-R1-20261213`，此前 851 个离线断言、Release 0 错误/25 条既有警告不变，本次只核查日志和更新文档。断网、R204/R205 继续免测。测试资料位于 `TEST/`，原始日志在 Git 忽略的 `TEST/TESTResult/`；上游基线 `a6602af`，分支 `silksong-1.0.33`。
+截至 2026-12-13（北京时间），**V0.6 R1 已核查双端日志，本轮已测范围用户验收通过；钓鱼因暂未获得能力，按用户要求记为认可/免测通过，未实测、不要求补测**。用户已开始 V0.6 R2，SSMP-011 船只航行/返航仍待 [C610–C613](TEST/V06_R2_TESTING.md) 反馈；不重跑 R1。当前安装候选仍为 `V0.6-R2-20261213`（`0.3.2.1`），此前 1,882 个离线断言、解决方案 Release 0 错误/25 条既有警告不变，本次仅核查与更新文档。R1 两端只加载 SSMP `0.3.2.0`，有连接、Seafarer 快照/换装、蓄力斩、Bay_Shop 往返、死亡后再入场和两人列表证据；元素/特殊死亡等具体表现采用用户总体反馈，不补写逐项全量实测。见 [R1 验收核查](TEST/V06_R1_TEST_REVIEW.md)。Linecaster 交互仍本地降级，Pale Nail 计划外，SSMP-009/010、地图/门回退/音频诊断、退出尾包及结局 C 独立保留。断网、R204/R205 仍免测。原始反馈实际位于忽略目录 `TEST/TESTResult/V06-R1-TEST/`。
+
+## V0.6 R1 用户验收与日志核查 · 2026-12-13
+
+- **用户结论**。已完成 R1，“基本全部通过”；接受本轮已测功能，不将其写成每个子项/次数均有独立证据。钓鱼因能力暂不可得，按明确指示记“用户认可/免测通过，未实测”，不要求补测，不把免测改写为完整钓鱼同步已实现；C605 中非钓鱼清理项不自动纳入免测。当前进入 R2 航行/返航，R1 不重跑。
+- **实际输入与运行证据**。`TEST/TESTResult/V06-R1-TEST/` 两份日志，Server 342 行、Client 231 行；每端只有 SSMP 0.3.2.0 一个插件，各一次初始化/ready，各三次两人列表。Host 27101，加入者经 FRP UDP Direct；Seafarer 入场前快照、与 Wanderer 换装、加入端三次远端 Seafarer 蓄力斩调用、双方死亡各一次及再入场后列表均有记录。房主两次、加入者三次 Bay_01↔Bay_Shop 往返有主持权转移。不补写独立重连/主客互换、SeafarerV2、逐次强化 Tear/元素字节或死亡类型证据；行为结论使用用户总体反馈。完整行号、哈希、边界见 [验收报告](TEST/V06_R1_TEST_REVIEW.md)。
+- **日志诊断**。无托管异常堆栈、旧 API、未知纹章/动画、null NailSlash、附加包未注册或 Failed to create packet；每端一次 Pale Nail/skills=False 降级，既有 UI/日志器/启动及音频诊断保留。Server 四次 Arborium map-scene 提示；门入口 door1→door2 回退 S 两次/C 三次，均继续入场，暂列非阻塞观察、未确定归因。停服尾包再次触发新握手后取消，退出尾包遗留不关闭；本轮无 No particles 也不关闭 SSMP-009。
+- **验收边界与后续**。本轮目标仍为游戏 1.1.33339/BuildID 27278562、候选 R1；日志实际记录 0.3.2.0，无安装哈希、实际 BuildID、独立 Player.log 或逐项报告，不以保管候选哈希替代运行哈希。只有 Bay_Shop 往返，没有 R2 0.3.2.1、船只修正 Hook 或岛屿返航证据；SSMP-011 保持运行待验。用户已开始 R2，按 C610–C613 收集结果，钓鱼免测及 R1 已通过范围不再安排。
+- **本次变更**。仅新增日志核查报告、更新验收/免测和测试索引，没有修改业务代码或重建/部署/启动游戏。R1/R2 DLL、ZIP 及原始日志保持原样；历史静态与构建结果保留其执行时范围。
+
+## SSMP-011 · 航行/返航预加载 · V0.6 R2 · 2026-12-13
+
+- **用户反馈**。用户 V0.5+MapWarp 航行/返航报错但可继续操作。`TEST/TESTResult/V0.5-进入新场景/20261213.log` 为 589 行，加载 SSMP `0.3.1.0`、MapWarp `1.2.3`，有 Host/ready 和两次 `Bay_Island_Twins/Test → Bay_01` 模式不匹配、tilemap 为空、无效卸载堆栈及后续入场。没有最小配置对照、运行 DLL 哈希/BuildID 或独立 Unity 日志，不归因为 MapWarp，不扩大为全部路线独立复现。原始日志哈希及行号见 [核查报告](TEST/V06_R2_BOAT_REVIEW.md)。
+- **只读依据**。本机目标仍为游戏 `1.1.33339`、Steam public/BuildID `27278562`、原程序集 SHA-256 `A6C208D7ED092493D569D13FAA772E68FB2D7BAE11E5723E8A354F9AC5DEF937`。游戏 SceneLoad 固定按 Additive 接收；ScenePreloader 发现模式不匹配仅报错仍复用操作。71 个 Bay bundle 中 13 个船/商店 `Control / Return Leave 2` 动作请求 Single，同 FSM 后续使用 BeginSceneTransition；Single 提前卸载与堆栈吻合。潜艇 Single 过场明确排除；不是无模组运行复现。
+- **实际代码**。FsmPatcher 用完整 public void OnEnter() 签名安装 Hook，仅对上述对象/FSM/状态、Bay 源/目标及 Single 模式临时传入 Additive 参数，显式设置 PlayMaker EnumType。原动作/Finish 仍由游戏执行，finally 恢复原参数引用，不写共享变量或原资源、不吞卸载异常。跟随连接注册及断开释放；安装/命中各有日志，真实 Hook 和入口命中待验。包布局、公共事件及服务端/MMS 业务未改。
+- **构建与离线**。LocalBuildProperties 不存在，未部署或启动游戏。SDK `9.0.321`，沿用已还原锁依赖、`--no-restore`，包/锁/源映射未变。插件及最终解决方案 Release 通过，0 错误/25 条既有警告；初次默认并行构建被取消，单节点重跑成功。1,882 PASS（原 1,853+29），新增限定范围、潜艇排除、目标签名和假 original 参数隔离/原次数/正常及异常恢复；未执行游戏 OnEnter、Finish 或真实加载/Detour。资源核查程序保留于 `Tests/Compatibility/InspectBoatPreloads.py`。
+- **候选与待验**。`V0.6-R2-20261213`，程序集 `0.3.2.1`，DLL SHA-256 `98253420AC3358CAAA0435593F6A6B94BEF4B5ED27B446D9047782EFB996531B`，目录 `bin/SSMP-compat/candidates/v06-r2-98253420AC33/`、包 `SSMP-V0.6-R2.zip`。9 份包文件及 ZIP 内哈希一致、21 份实际源码哈希保管、90 个本地文档链接有效，核查记录 `bin/SSMP-compat/v06-r2-package-verification.json`；R1/历史候选 DLL 哈希未变，原始反馈与产物均保持忽略。包含当前 R1 扩展适配，不是 V0.5 专用补丁；两端必须同候选。历史包不覆盖。按 [C610–C613](TEST/V06_R2_TESTING.md) 最小配置 Host、船只往返、普通门/重连，再可选加入 MapWarp 与双端；无条件项记阻塞。SSMP-011 已实现，用户已开始 R2、运行结果待反馈，不关闭；R1 已测范围及钓鱼免测已按上节登记，不重复整轮。
+
+## V0.6 R1 开发与候选 · 2026-12-13
+
+- **目标与静态清单**。重新只读确认游戏 `1.1.33339`、Steam public/BuildID `27278562` 及原程序集哈希 `A6C208D7ED092493D569D13FAA772E68FB2D7BAE11E5723E8A354F9AC5DEF937`。解析实际资源得到 13 个纹章（新 ID 为 Seafarer、Seafarer_v2）、71 个工具配置、现有六类技能及 71 个 Bay 场景 bundle；不把 test/intro 或资源存在记为可玩/已测。详细范围、序列化资源核查和降级见 [V0.6 开发报告](TEST/V06_REVIEW.md)。
+- **实际代码**。新纹章编号追加为 11/12，入场复用既有纹章快照；追加 51 个动画 ID，接入下刺、各方向 Tear、成功消耗 pip 后的强化 Tear、蓄力斩、绑定及 Linecaster 姿势。保留斩击位 0–3，追加 Salt 位 4，普攻/蓄力分别读取 false/true；远端附魔用发送者标记，替换会读取观察者装备的复制组件。新斩击移除本地 FSM，支持 Tear 没有普通碰撞器的资源。
+- **死亡与副作用边界**。公开死亡事件仍为两个 bool；内部作用域保存准确 DeathTypes，普通/冰冻字节保持 0/1，盐化新增 2；具名 original 委托保留参数/返回值/顺序。远端仅复制已检查的粒子/盐化像，使用简化视觉时序，激活前去除相机/冻结/本地 FSM 等副作用；离场或池复用使延迟隐藏失效。没有运行游戏原版死亡 FSM、改写本地死亡类型或证明实际视觉已播放。
+- **明确适配范围**。Salt Satchel 走元素同步，Deep Pearl 走现有移动/游泳；Linecaster 同步人物姿势，鱼线、浮标、鱼获与钓点交互仍本地处理。Pale Nail 排除，不把现有六种技能统计当作 Hook 全部安装；没有新增敌人/Boss AI 或共享存档协议。盐化粒子资源缺失有普通远端死亡降级与诊断，SSMP-009 并未由此关闭。
+- **验证**。检查 LocalBuildProperties 不存在；SDK `9.0.321`、锁定依赖强制还原成功，依赖/锁文件/包源映射未变。全解决方案 Release 0 错误、25 条既有警告，随后增量 0 错误/0 警告。1,853 个 PASS，覆盖所有 13 纹章初始快照、32 个斩击字节、3 类死亡、51 个新增动画转发、六类元素及死亡 Hook 的假 original/发送器/嵌套和异常恢复。历史 R1 在 Seafarer 网络仍降级为 Hunter 的新断言失败，当前通过。原游戏资源仅只读元数据解析，未执行游戏方法或真实安装 Detour。
+- **候选**。`V0.6-R1-20261213`，程序集 `0.3.2.0`，DLL SHA-256 `375A3144B31C30FCB4E8E672B859E1BC176843D3BD890BD4AA8082B4E085C1A1`；目录 `bin/SSMP-compat/candidates/v06-r1-375A3144B31C/`，包名 `SSMP-V0.6-R1.zip`。基线 `14855f1`，清单保管 19 份实际源码哈希；7 份包文件及 ZIP 内哈希一致，71 个本地文档链接有效，历史候选 DLL 哈希未变，核查记录为 `bin/SSMP-compat/v06-package-verification.json`。两端/独立服务端须同候选；当前握手不自动协商候选版本，禁止混用旧版。未部署、启动或控制游戏，历史包和原始日志未覆盖。
+- **发出时待验（历史）**。R1 发出时 C600–C606 均待用户正常入口反馈；现已收到两端日志及“基本全部通过”的确认，已测范围接受，钓鱼因未获得能力用户认可免测通过。实际证据与未逐项记录的边界以上方 [R1 核查](TEST/V06_R1_TEST_REVIEW.md) 为准，不再按旧说明要求重跑；R2 航行/返航单独待验。
 
 ## 计划外已知限制 · Pale Nail · 2026-12-13
 
@@ -39,9 +65,9 @@
 ## 当前测试协作方式 · 2026-12-13
 
 - **流程变更**。按用户要求改为开发者准备候选与测试单、用户在游戏中手动操作并反馈日志、开发者分析与修复后提供重测单。操作手册为 [TESTING.md](TEST/TESTING.md)，开发约定同步到 [AGENTS.md](AGENTS.md)。默认不再以代理控制游戏或临时反射插件作为正常入口验收方式。
-- **当前反馈**。V0.3–V0.5 R1 的缩减测试量验收与特殊死亡免测见上节及 [R1 核查](TEST/V035_R1_TEST_REVIEW.md)。原 A/B、R2/R3 结果保留，R301–R303 已通过，R204/R205 及断网免测不变。SSMP-003 的 C 结局保留未执行。
+- **当前反馈**。V0.6 R1 已核查，已测范围用户验收通过、钓鱼能力不可得认可免测；用户开始 R2 航行/返航，待其反馈。V0.3–V0.5 R1 的缩减测试量验收与特殊死亡免测见上节及 [R1 核查](TEST/V035_R1_TEST_REVIEW.md)。原 A/B、R2/R3 结果保留，R301–R303 已通过，R204/R205 及断网免测不变。SSMP-003 的 C 结局保留未执行。
 - **流程调整时的记录**。当时仅调整测试文档与开发约定，未修改业务代码；核对 Host/Connect、普通退菜单断开和停服行为及 `/list` 回包。原 V0.1 候选哈希为 `FEA9F4F552826A75E16E8239C4AD806749EF54D8ADDB22BAC6490AA639EBF5A5`，后续 V0.2 候选见下一节。
-- **运行状态**。R201–R203、R301–R303 和 V0.3–V0.5 R1 均有用户反馈；R201/R202 为 11 插件环境，R203 两端为 4 插件环境，R3 和本轮 R1 两端各仅加载 SSMP 1 个插件，不能将历史各轮统称最小配置。具体游戏版本/BuildID、运行时安装哈希和独立 Unity 日志仍未附。开发代理未控制、启动或部署到游戏。
+- **运行状态**。V0.6 R1 两端也均为仅加载 SSMP 一个插件；R2 尚无反馈。R201–R203、R301–R303 和 V0.3–V0.5 R1 均有用户反馈；R201/R202 为 11 插件环境，R203 两端为 4 插件环境，R3 和本轮 R1 两端各仅加载 SSMP 1 个插件，不能将历史各轮统称最小配置。具体游戏版本/BuildID、运行时安装哈希和独立 Unity 日志仍未附。开发代理未控制、启动或部署到游戏。
 
 ## V0.2 R3 用户验收与测试目录调整 · 2026-12-13
 
@@ -109,7 +135,7 @@
 | 游戏程序集 | 本机安装目录为 `E:\SteamLibrary\steamapps\common\Hollow Knight Silksong`。`Hollow Knight Silksong_Data\Managed\Assembly-CSharp.dll` 中的 `Constants.GAME_VERSION` 为 `1.1.33339`，SHA-256 为 `A6C208D7ED092493D569D13FAA772E68FB2D7BAE11E5723E8A354F9AC5DEF937`。 |
 | 旧版基线 | `a6602af` 的依赖锁和本机 NuGet 缓存均记录 `Silksong.GameLibs` `1.2.0-silksong1.0.30000`，可用于 API 对照。 |
 | 模组环境 | 已安装的 `SSMP.dll` 版本为 `0.3.1.0`。历史日志记录 BepInEx `5.4.23.4`。仓库插件项目面向 `netstandard2.1`，独立服务端和 MMS 面向 `net9.0`，CI 使用 .NET SDK 9。 |
-| 构建状态 | SDK `9.0.321`，沿用锁定依赖，V0.3–V0.5 R1 解决方案 Release 构建通过，0 错误、25 条既有警告。GameLibs `1.2.0-silksong1.1.33339`，`LangVersion=preview` 均不变。当前 DLL 版本 `0.3.1.0`，SHA-256 `8BEC50DF737986F3466473AA4CB5767FD4388B2A3E2528D6F1442D235F44B0E5`；历史候选及证据保留。 |
+| 构建状态 | SDK `9.0.321`，沿用锁定依赖，V0.3–V0.5 R1 解决方案 Release 构建通过，0 错误、25 条既有警告。GameLibs `1.2.0-silksong1.1.33339`，`LangVersion=preview` 均不变。当前 V0.6 R2 DLL 版本 `0.3.2.1`，SHA-256 `98253420AC3358CAAA0435593F6A6B94BEF4B5ED27B446D9047782EFB996531B`；V0.6 构建/候选见上节，历史候选及证据保留。 |
 
 历史 `BepInEx\LogOutput.log` 记录了死亡 Hook、SSMPEssentials 和 RebirthAnywhere 的补丁异常，时间早于本次安装更新。对 SSMP 指向游戏程序集的 3,276 项直接成员引用做静态解析，发现一处缺失的 Getter。按名称查找的 Hook、IL 匹配、动画及场景资源仍需分别验证。现有证据支持模组 API 失配，游戏本体故障尚无独立复现。
 
@@ -117,9 +143,9 @@
 
 | 优先级 | 问题 | 处理方案 |
 | --- | --- | --- |
-| P0，V0.1 已修复 | **SSMP-001 死亡 Hook**。`Die(bool, bool)` 变为 `Die(bool, HeroController.DeathTypes)`，旧 Hook 在插件构造时抛错，导致后续 Hook 初始化中断。 | 已按完整参数类型定位新方法并匹配 Hook 委托。`nonLethal` 和原枚举原样交给游戏的死亡协程，现有事件仅把 `Frost` 映射为冰冻。`Salt` 按普通死亡发送，保留单字节 `0` / `1` 格式。三种伤害类型均已通过单端 Host 死亡与复活检查。[Hook](SSMP/Hooks/EventHooks.cs) · [发送](SSMP/Animation/AnimationManager.cs) · [远端表现](SSMP/Animation/Effects/Death.cs) |
-| P1，V0.1 发送 API 已修复 | **SSMP-002 攻击附魔**。`get_CurrentElement()` 已移除，已安装的旧 DLL 仍直接引用它。普通斩击和 `NeedleStrike` 复用该路径。 | 已改用 `GetCurrentElement(bool includeNailArt)`，普通斩击传 `false`，蓄力斩传 `true`，对应目标游戏 `NailAttackBase.OnSlashStarting` 和 `HeroExtraNailSlash.OnEnable` 的读取方式。正常按键普攻与蓄力斩已通过。野兽纹章、长针和原有附魔位标记继续按原路径处理；新版 `Salt`、`FireSalt`、`PoisonSalt` 及远端附魔渲染按 V0.4、V0.6 验证。[普通斩击](SSMP/Animation/Effects/SlashBase.cs) · [蓄力斩](SSMP/Animation/Effects/NeedleStrike.cs) |
-| P1，V0.2 已加入网络降级 | **新增纹章**。严格 `FromInternal` 对未识别 ID 抛异常，原加入、换装及斩击路径会触发。 | 网络读取统一经过 `ForNetworking`，未知 ID 暂发 `Hunter = 0` 并记录警告；本地装备不变。合成未知 ID 的离线检查通过，真实新纹章 ID、加入/换装、远端效果待 B07/V0.6 验收。[纹章映射](SSMP/Internals/CrestType.cs) · [客户端](SSMP/Game/Client/ClientManager.cs) |
+| P0，V0.1 已修复 | **SSMP-001 死亡 Hook**。`Die(bool, bool)` 变为 `Die(bool, HeroController.DeathTypes)`，旧 Hook 在插件构造时抛错，导致后续 Hook 初始化中断。 | 已按完整参数类型定位新方法并匹配 Hook 委托。`nonLethal` 和原枚举原样交给游戏的死亡协程，现有事件仅把 `Frost` 映射为冰冻。V0.1–V0.5 中 Salt 按普通死亡发送；V0.6 保留 0/1 并新增 Salt=2，准确类型经内部回调作用域传给发送器，新视觉待 C604，历史单端检查不作为其验收。[Hook](SSMP/Hooks/EventHooks.cs) · [发送](SSMP/Animation/AnimationManager.cs) · [远端表现](SSMP/Animation/Effects/Death.cs) |
+| P1，V0.1 发送 API 已修复 | **SSMP-002 攻击附魔**。`get_CurrentElement()` 已移除，已安装的旧 DLL 仍直接引用它。普通斩击和 `NeedleStrike` 复用该路径。 | 已改用 `GetCurrentElement(bool includeNailArt)`，普通斩击传 `false`，蓄力斩传 `true`，对应目标游戏 `NailAttackBase.OnSlashStarting` 和 `HeroExtraNailSlash.OnEnable` 的读取方式。正常按键普攻与蓄力斩已通过。野兽纹章、长针和原有附魔位标记继续按原路径处理；V0.6 已实现 Salt/FireSalt/PoisonSalt 编码与发送者附魔渲染，离线回归通过，真实效果待 C602。[普通斩击](SSMP/Animation/Effects/SlashBase.cs) · [蓄力斩](SSMP/Animation/Effects/NeedleStrike.cs) |
+| V0.6 已适配实际 ID，运行待验 | **新增纹章**。严格 `FromInternal` 对未识别 ID 抛异常，原加入、换装及斩击路径会触发。 | 网络读取统一经过 `ForNetworking`，未知 ID 暂发 `Hunter = 0` 并记录警告；本地装备不变。V0.6 已核对并支持 Seafarer/Seafarer_v2，13 纹章回归通过，加入/换装与远端真实资源待 C601；未来未知 ID 仍保留降级。[纹章映射](SSMP/Internals/CrestType.cs) · [客户端](SSMP/Game/Client/ClientManager.cs) |
 | R2 中断已修复；Pale Nail 为计划外已知限制 | **SSMP-004 运行时技能 Hook**。R2 日志不再出现 Extend 异常，Tools/Bind/bench 均为 True；Pale Nail 不满足现有定位，skills=False。 | 用户明确暂不修复 Pale Nail，移出开发/验收计划，不自动纳入后续版本；保留降级与诊断，不记为完整技能同步通过。[动画 Hook](SSMP/Animation/AnimationManager.cs) |
 | R2 本轮连接路径未再复现，用户认可免测项 | **SSMP-005 附加包就绪窗口**。R201–R203 的 11 次 ready 中未出现旧类型/处理器缺失；R204 用户约定正常、不进行测试。 | 保留本轮日志证据与免测范围，不再安排 R204；不扩展成所有扩展模组的完整兼容结论。[网络客户端](SSMP/Networking/Client/NetClient.cs) |
 | R3 修复且用户验收通过 | **SSMP-006 初次加入的远端下劈**。原全同步加入未发送初始纹章，主机保持默认 Hunter；手动换装后恢复。 | 入场附带既有纹章快照并先于视觉处理；44 组组合回归通过，用户确认 R301–R303 全部通过，两端日志未再出现对应动画库缺失/`null NailSlash`。本次问题关闭，不扩展为全战斗验收。[R3 报告](TEST/V02_R3_REVIEW.md) · [入场发送](SSMP/Game/Client/ClientManager.cs) · [接收顺序](SSMP/Networking/Packet/PacketManager.cs) |
@@ -128,7 +154,7 @@
 | 低优先级，表现遗留 | **SSMP-009 死亡收尾辅助粒子**。两端各一次 `No particles`，Core/Pt Spider Fall 查找失败，跳过该组粒子。 | 死亡复活/连接主流程正常；后续核查真实 prefab 资源，不要求重跑本轮。[R1 核查](TEST/V035_R1_TEST_REVIEW.md) |
 | 低优先级，现有 UI 清理项 | **SSMP-010 UI 生命周期诊断**。每端 42 条非根对象持久化、1 条重复 EventSystem 提示，既有 UI 代码包含对应调用模式。 | R3 已有，用户交互正常；后续清理子对象持久化和 EventSystem 管理，不按本轮新阻塞处理。[R1 核查](TEST/V035_R1_TEST_REVIEW.md) |
 
-`DeathTypes` 是私有嵌套枚举，成员为 `Normal = 0`、`Frost = 1`、`Salt = 2`。新版仍保留 `HeroControllerStates.isFrostDeath`，因此应检查两个死亡同步入口是否一致。`SlashBase` 的远端附魔渲染已有待实现项，恢复元素读取仅解决发送路径中的旧 API 调用。
+`DeathTypes` 是私有嵌套枚举，成员为 Normal=0、Frost=1、Salt=2。V0.6 用具名 original 委托与可嵌套的内部作用域保持准确死亡类型，两个发送入口共用编码；远端附魔已实现，实际视觉/伤害仍待 C601/C602/C604。
 
 ## V0.1–V1.0 开发计划
 
@@ -141,7 +167,7 @@
 | **V0.3** | 角色同步 | 恢复同场景远程角色生成、位置、朝向和基础动作同步。 | 两端能看到彼此，移动、跳跃、转向和冲刺表现正常。 | R1 用户缩减测试量后确认功能正常，本轮范围验收通过 |
 | **V0.4** | 战斗同步 | 验证普攻、蓄力斩、受伤、死亡和复活的传输与播放，覆盖长针和野兽纹章。 | 基础战斗与死亡流程在两端正常。普通和冰冻死亡表现正确，盐化死亡在本地保留原表现，在远端符合已记录的临时降级行为。 | R1 已测功能用户验收通过；冰冻/盐化死亡按用户认可免测通过。Pale Nail 与死亡辅助粒子独立保留 |
 | **V0.5** | 地图同步 | 验证同场景与跨场景的玩家状态、返回同场景后的角色生成、地图图标和位置更新。 | 多次换场景后，角色显示、地图图标及位置正确。 | R1 用户确认地图/换场景正常，本轮范围验收通过；Arborium 区域提示诊断独立保留 |
-| **V0.6** | 扩展内容适配 | 核对并适配 Sea of Sorrow 的新场景、纹章、装备、技能、动画和盐元素机制，补齐 V0.4 暂时降级的扩展死亡表现；按用户决定排除 Pale Nail 修复及专项测试。 | 两端可在新场景游戏。装备新纹章时可加入房间和联机换装，新装备、技能、动画、元素与特殊死亡按适配范围正确同步；Pale Nail 保留计划外已知限制。 | 待开始 |
+| **V0.6** | 扩展内容适配 | 核对并适配 Sea of Sorrow 的新场景、纹章、装备、技能、动画和盐元素机制，补齐 V0.4 暂时降级的扩展死亡表现；按用户决定排除 Pale Nail 修复及专项测试。 | 两端可在新场景游戏。装备新纹章时可加入房间和联机换装，新装备、技能、动画、元素与特殊死亡按适配范围正确同步；Pale Nail 保留计划外已知限制。 | R1 已测范围用户验收通过；钓鱼能力不可得认可免测、未实测；R2 航行/返航测试中，SSMP-011 待反馈 |
 | **V0.7** | 第三方插件兼容 | 单独验证 SSMPEssentials、HornetCloakColor 等扩展，按模组记录故障归属和支持版本。 | 支持列表内的模组通过独立测试，所依赖的 SSMP 功能及模组自己的补丁均正常工作。 | 待开始 |
 | **V0.8** | 稳定性优化 | 长时间联机并反复切换场景，测试网络中断、异常退出和恢复，排查异常、性能与网络问题。 | 长时间联机无严重异常。记录测试时长、场景、重连结果及帧率、内存和网络表现。 | 待开始 |
 | **V0.9** | 发布测试 | 用候选包完整回归安装、启动、联机、同步、扩展及支持的第三方模组。 | 完整回归通过，无已知 P0、P1 问题。 | 待开始 |

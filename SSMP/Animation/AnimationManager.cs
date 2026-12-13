@@ -644,13 +644,74 @@ internal class AnimationManager {
         { "Tool Straight Pin ", AnimationClip.ToolStraightPin  },
         { "Tool Threefold Pin", AnimationClip.ToolThreefoldPin },
         { "Tool Long Pin", AnimationClip.ToolLongpin },
-        { "Tool Tacks", AnimationClip.ToolTacks }
+        { "Tool Tacks", AnimationClip.ToolTacks },
+
+        { "Slash Hook", AnimationClip.SeafarerSlashHook },
+        { "SlashAlt Hook", AnimationClip.SeafarerSlashAltHook },
+        { "Slash Tear", AnimationClip.SeafarerSlashTear },
+        { "SlashAlt Tear", AnimationClip.SeafarerSlashAltTear },
+        { "Hook Cancel", AnimationClip.SeafarerHookCancel },
+        { "Downstab Antic", AnimationClip.SeafarerDownstabAntic },
+        { "Downstab", AnimationClip.SeafarerDownstab },
+        { "Downstab Hook", AnimationClip.SeafarerDownstabHook },
+        { "Downstab Tear", AnimationClip.SeafarerDownstabTear },
+        { "UpSlash Hook", AnimationClip.SeafarerUpSlashHook },
+        { "UpSlash Tear", AnimationClip.SeafarerUpSlashTear },
+        { "Dash Attack Hook", AnimationClip.SeafarerDashAttackHook },
+        { "Dash Attack Tear", AnimationClip.SeafarerDashAttackTear },
+        { "Needle Art Antic", AnimationClip.SeafarerNeedleArtAntic },
+        { "Needle Art Attack", AnimationClip.SeafarerNeedleArtAttack },
+        { "BindCharge Ground Alt", AnimationClip.SeafarerBindChargeGroundAlt },
+        { "BindCharge Air Alt", AnimationClip.SeafarerBindChargeAirAlt },
+        { "BindCharge Twirl Air Alt", AnimationClip.SeafarerBindChargeTwirlAirAlt },
+        { "BindBurst Air Alt", AnimationClip.SeafarerBindBurstAirAlt },
+        { "BindCharge Twirl Ground Alt", AnimationClip.SeafarerBindChargeTwirlGroundAlt },
+        { "BindBurst Ground Alt", AnimationClip.SeafarerBindBurstGroundAlt },
+        { "Dash Attack Tear Antic", AnimationClip.SeafarerDashAttackTearAntic },
+        { "Slash Tear Antic", AnimationClip.SeafarerSlashTearAntic },
+        { "SlashAlt Tear Antic", AnimationClip.SeafarerSlashAltTearAntic },
+        { "Surface Current In Tumble Loop", AnimationClip.SurfaceCurrentInTumbleLoop },
+        { "Surface Roar Lock", AnimationClip.SurfaceRoarLock },
+        { "Bay Ship Escape", AnimationClip.BayShipEscape },
+        { "Bay Ship Escape Land", AnimationClip.BayShipEscapeLand },
+        { "Linecaster Charge", AnimationClip.LinecasterCharge },
+        { "Linecaster Charge S", AnimationClip.LinecasterChargeS },
+        { "Linecaster Fish W", AnimationClip.LinecasterFishW },
+        { "Linecaster Throw", AnimationClip.LinecasterThrow },
+        { "Linecaster Fish", AnimationClip.LinecasterFish },
+        { "Linecaster Tension", AnimationClip.LinecasterTension },
+        { "Linecaster Tension W", AnimationClip.LinecasterTensionW },
+        { "Linecaster Reel", AnimationClip.LinecasterReel },
+        { "Linecaster Catch Small", AnimationClip.LinecasterCatchSmall },
+        { "Linecaster Charge Air", AnimationClip.LinecasterChargeAir },
+        { "Linecaster Land", AnimationClip.LinecasterLand },
+        { "Linecaster Air Cancel", AnimationClip.LinecasterAirCancel },
+        { "Linecaster Nibble", AnimationClip.LinecasterNibble },
+        { "Linecaster Nibble W", AnimationClip.LinecasterNibbleW },
+        { "Linecaster Charge Q", AnimationClip.LinecasterChargeQ },
+        { "Linecaster Charged", AnimationClip.LinecasterCharged },
+        { "Linecaster Charge S Q", AnimationClip.LinecasterChargeSQ },
+        { "Linecaster Charge Long", AnimationClip.LinecasterChargeLong },
+        { "Linecaster Charge Long Q", AnimationClip.LinecasterChargeLongQ },
+        { "Linecaster Charged Long", AnimationClip.LinecasterChargedLong },
+        { "Linecaster Attack", AnimationClip.LinecasterAttack },
+        { "Linecaster Yank", AnimationClip.LinecasterYank }
     };
 
     /// <summary>
     /// Dictionary mapping animation clip enum values to IAnimationEffect instantiations.
     /// </summary>
     private static readonly Dictionary<AnimationClip, IAnimationEffect> AnimationEffects = new() {
+        { AnimationClip.SeafarerDownstab, new SeafarerSlash("Downstab") },
+        { AnimationClip.SeafarerSlashTear, new SeafarerSlash("Slash Tear") },
+        { AnimationClip.SeafarerSlashAltTear, new SeafarerSlash("AltSlash Tear") },
+        { AnimationClip.SeafarerUpSlashTear, new SeafarerSlash("UpSlash Tear") },
+        { AnimationClip.SeafarerDownstabTear, new SeafarerSlash("Downstab Tear") },
+        { AnimationClip.SeafarerDashAttackTear, new SeafarerSlash("Dash Attack Tear") },
+        { AnimationClip.SeafarerNeedleArtAttack, new NeedleStrike(false) },
+        { AnimationClip.SeafarerBindChargeGroundAlt, new Bind() },
+        { AnimationClip.SeafarerBindBurstGroundAlt, BindBurst.Instance },
+        { AnimationClip.SeafarerBindBurstAirAlt, BindBurst.Instance },
         { AnimationClip.Slash, new Slash(SlashBase.SlashType.Normal) },
         { AnimationClip.SlashAlt, new Slash(SlashBase.SlashType.NormalAlt) },
         { AnimationClip.UpSlash, new Slash(SlashBase.SlashType.Up) },
@@ -699,6 +760,7 @@ internal class AnimationManager {
     };
 
     private static readonly Dictionary<AnimationClip, IAnimationEffect> SubAnimationEffects = new() {
+        { AnimationClip.SeafarerHeavyTear, new SeafarerHeavyTear() },
         { AnimationClip.WitchTentacles, BindBurst.Instance },
         { AnimationClip.ShamanCancel, new Bind { BindState = Bind.State.ShamanCancel } },
         { AnimationClip.BindInterrupt, BindInterrupt.Instance },
@@ -847,6 +909,7 @@ internal class AnimationManager {
         EventHooks.SpriteAnimatorProcessEvents += Tk2dSpriteAnimatorOnProcessEvents;
 
         EventHooks.HeroControllerDie += OnDeath;
+        EventHooks.SeafarerHeavyTear += OnSeafarerHeavyTear;
 
         // Register FSM hooks for certain bind actions
         // OnHeroInstanceSet can run before Awake finishes (including from a singleton lookup).
@@ -892,6 +955,7 @@ internal class AnimationManager {
         MagnetiteDice.Unhook();
 
         EventHooks.HeroControllerDie -= OnDeath;
+        EventHooks.SeafarerHeavyTear -= OnSeafarerHeavyTear;
         EventHooks.UseLavaBell -= OnMagmaBell;
 
         ToolItemManager.BoundAttackToolUsed -= AttackToolUsed;
@@ -1042,6 +1106,10 @@ internal class AnimationManager {
             }
         }
 
+        if (clip == null && clipName.StartsWith("Linecaster ")) {
+            // Fishing poses are in the tools library, rather than the base/crest body library.
+            clip = AnimationUtil.FindLinecasterClip(clipName);
+        }
         if (clip == null) {
             Logger.Warn("Could not find clip in normal library, config group's override library, or override group's override library");
             return;
@@ -1925,10 +1993,17 @@ internal class AnimationManager {
         Logger.Debug("Client has died, sending PlayerDeath data");
 
         // Let the server know that we have died
-        byte[] effectInfo = [
-            (byte)(frostDeath ? 1 : 0)
-        ];
+        var effectInfo = Death.EncodeDeathType(EventHooks.CurrentDeathType is { } deathType ? (HeroController.DeathTypes)deathType :
+            frostDeath ? HeroController.DeathTypes.Frost : HeroController.DeathTypes.Normal);
         _netClient.UpdateManager.UpdatePlayerAnimation(AnimationClip.Death, 0, effectInfo);
+    }
+
+    private void OnSeafarerHeavyTear() {
+        if (!_netClient.IsConnected) {
+            return;
+        }
+        _netClient.UpdateManager.UpdatePlayerAnimation(AnimationClip.SeafarerHeavyTear, 0,
+            new SeafarerHeavyTear().GetEffectInfo());
     }
 
     // /// <summary>

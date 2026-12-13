@@ -81,6 +81,14 @@ internal class Bind : DamageAnimationEffect {
                     return;
                 }
                 break;
+            case CrestType.Seafarer:
+            case CrestType.SeafarerV2:
+                var seafarerSilk = CreateEffectIfNotExists(bindEffects, "seafarer_bind_silk");
+                if (seafarerSilk != null) {
+                    seafarerSilk.SetActive(false);
+                    seafarerSilk.SetActive(true);
+                }
+                break;
             default:
                 PlayNormalStart(bindEffects, flags);
                 break;
@@ -394,6 +402,7 @@ internal class Bind : DamageAnimationEffect {
     /// Turns off all bind effects
     /// </summary>
     public static void ForceStopAllEffects(GameObject bindEffects) {
+        bindEffects.FindGameObjectInChildren("seafarer_bind_silk")?.SetActive(false);
         BindBurst.StopBindBell(bindEffects);
 
         var shamanAntic = bindEffects.FindGameObjectInChildren(ShamanFallAnticObjectName);

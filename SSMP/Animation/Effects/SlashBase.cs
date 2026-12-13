@@ -44,11 +44,7 @@ internal abstract class SlashBase : ParryableEffect {
         }
 
         var currentElement = HeroController.instance.NailImbuement.GetCurrentElement(includeNailArt);
-        if (currentElement == NailElements.Fire) {
-            slashEffects.Add(SlashEffect.Flintslate);
-        } else if (currentElement == NailElements.Poison) {
-            slashEffects.Add(SlashEffect.FlintslatePollip);
-        }
+        AddElementEffects(slashEffects, currentElement);
 
         if (Gameplay.LongNeedleTool.IsEquipped) {
             slashEffects.Add(SlashEffect.Longclaw);
@@ -58,6 +54,29 @@ internal abstract class SlashBase : ParryableEffect {
         packet.WriteBitFlag(slashEffects);
 
         return packet.ToArray();
+    }
+
+    internal static void AddElementEffects(ISet<SlashEffect> effects, NailElements element) {
+        if (element is NailElements.Fire or NailElements.FireSalt) {
+            effects.Add(SlashEffect.Flintslate);
+        }
+        if (element is NailElements.Poison or NailElements.PoisonSalt) {
+            effects.Add(SlashEffect.FlintslatePollip);
+        }
+        if (element is NailElements.Salt or NailElements.FireSalt or NailElements.PoisonSalt) {
+            effects.Add(SlashEffect.Salt);
+        }
+    }
+
+    internal static NailElements GetElement(ISet<SlashEffect> effects) {
+        var salt = effects.Contains(SlashEffect.Salt);
+        if (effects.Contains(SlashEffect.Flintslate)) {
+            return salt ? NailElements.FireSalt : NailElements.Fire;
+        }
+        if (effects.Contains(SlashEffect.FlintslatePollip)) {
+            return salt ? NailElements.PoisonSalt : NailElements.Poison;
+        }
+        return salt ? NailElements.Salt : NailElements.None;
     }
 
     /// <summary>
@@ -139,6 +158,8 @@ internal abstract class SlashBase : ParryableEffect {
         var mesh = slashObj.GetComponent<MeshRenderer>();
         var anim = slashObj.GetComponent<tk2dSpriteAnimator>();
 
+        RemoteNailImbuement.ConfigureSlash(slashObj, slashObj.GetComponent<NailAttackBase>(), GetElement(slashEffects));
+
         string animName;
         Vector3 scale;
         if (nailSlash != null) {
@@ -159,6 +180,12 @@ internal abstract class SlashBase : ParryableEffect {
         // So we destroy it immediately
         if (heroDownAttack) {
             Object.DestroyImmediate(heroDownAttack);
+        }
+        // Seafarer attack FSMs search the local hero and must not execute on copies.
+        if (crestType is CrestType.Seafarer or CrestType.SeafarerV2) {
+            foreach (var fsm in slashObj.GetComponentsInChildren<PlayMakerFSM>(true)) {
+                Object.DestroyImmediate(fsm);
+            }
         }
 
         slashParent.SetActive(true);
@@ -202,7 +229,6 @@ internal abstract class SlashBase : ParryableEffect {
 
         FixRemoteAttack(slashObj);
 
-        // TODO: nail imbued from NailAttackBase
     }
 
     /// <summary>
@@ -252,6 +278,9 @@ internal abstract class SlashBase : ParryableEffect {
                 return GetPropertyFromConfigGroup(configGroup, overrideGroup, group => group.WallSlash);
             case SlashType.Down:
                 switch (crestType) {
+                    case CrestType.Seafarer:
+                    case CrestType.SeafarerV2:
+                        return GetNailSlashInCrestObjectFromName(configGroup, "Downstab");
                     case CrestType.Wanderer:
                         return GetPropertyFromConfigGroup(
                             configGroup, overrideGroup, group => group.AltDownSlash);
@@ -274,6 +303,9 @@ internal abstract class SlashBase : ParryableEffect {
             case SlashType.DownSpike:
                 return GetPropertyFromConfigGroup(configGroup, overrideGroup, group => group.Downspike);
             case SlashType.Dash:
+                if (crestType is CrestType.Seafarer or CrestType.SeafarerV2) {
+                    return GetNailSlashInCrestObjectFromName(configGroup, "Dash Stab");
+                }
                 if (crestType == CrestType.Reaper) {
                     return GetNailSlashInCrestObjectFromName(
                         configGroup,
@@ -330,15 +362,21 @@ internal abstract class SlashBase : ParryableEffect {
         anim.AnimationEventTriggered = (_, _, _) => {
             ++animTriggerCounter;
             if (animTriggerCounter == 1) {
-                poly.enabled = true;
+                if (poly != null) {
+                    poly.enabled = true;
+                }
             }
 
             if (animTriggerCounter == 2) {
-                poly.enabled = false;
+                if (poly != null) {
+                    poly.enabled = false;
+                }
             }
         };
         anim.AnimationCompleted = (_, _) => {
-            poly.enabled = false;
+            if (poly != null) {
+                poly.enabled = false;
+            }
             mesh.enabled = false;
             anim.AnimationEventTriggered = null;
 
@@ -474,7 +512,7 @@ internal abstract class SlashBase : ParryableEffect {
     /// <param name="configGroup">The config group for the crest.</param>
     /// <param name="gameObjectName">The name of the game object that has the component.</param>
     /// <returns>A nullable NailSlash component.</returns>
-    private NailSlash? GetNailSlashInCrestObjectFromName(HeroController.ConfigGroup configGroup, string gameObjectName) {
+    protected NailSlash? GetNailSlashInCrestObjectFromName(HeroController.ConfigGroup configGroup, string gameObjectName) {
         var nailSlashObj = GetGameObjectInCrestObjectFromName(configGroup, gameObjectName);
         if (nailSlashObj == null) {
             return null;
@@ -540,5 +578,6 @@ internal abstract class SlashBase : ParryableEffect {
         Longclaw,
         Flintslate,
         FlintslatePollip,
+        Salt,
     }
 }

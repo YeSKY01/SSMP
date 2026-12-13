@@ -77,6 +77,7 @@ internal class DashSlash : SlashBase {
             }
 
             var slashParent = new GameObject("Dash Slash Parent");
+            slashParent.SetActive(false);
             slashParent.transform.SetParent(playerAttacks.transform);
             slashParent.transform.localPosition = Vector3.zero;
             slashParent.transform.localScale = Vector3.one;
@@ -88,6 +89,7 @@ internal class DashSlash : SlashBase {
             var mesh = slashObj.GetComponent<MeshRenderer>();
             var anim = slashObj.GetComponent<tk2dSpriteAnimator>();
             var scale = dashStab.scale;
+            RemoteNailImbuement.ConfigureSlash(slashObj, dashStab, GetElement(slashEffects));
 
             // Remove the event subscribers of DamageEnemies components, because it will call a method relating to
             // the local HeroController, which does not exist for this artificial slash
@@ -95,6 +97,7 @@ internal class DashSlash : SlashBase {
                 damageEnemies.EndedDamage -= dashStab.OnEndedDamage;
             }
             Object.DestroyImmediate(dashStab);
+            slashParent.SetActive(true);
 
             // Play frame 0 of animator
             anim.PlayFromFrame(0);
@@ -114,7 +117,6 @@ internal class DashSlash : SlashBase {
 
             FixRemoteAttack(slashObj);
 
-            // TODO: Nail imbuement (see OnPlaySlash in NailAttackBase.cs)
             
             // Activate game object in ActivateGameObject action in "Witch?" state
 

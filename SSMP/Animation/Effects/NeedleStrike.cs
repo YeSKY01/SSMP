@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using SSMP.Internals;
 using SSMP.Networking.Packet;
 using SSMP.Util;
@@ -135,6 +136,23 @@ internal class NeedleStrike : DamageAnimationEffect {
 
         Logger.Info($"NeedleStrike animation effect for crest: {crestType}");
 
+        if (crestType is CrestType.Seafarer or CrestType.SeafarerV2) {
+            var prefab = _localAttacks.FindGameObjectInChildren("Charge Slash Seafarer");
+            if (prefab == null) {
+                Logger.Warn("Could not find Charge Slash Seafarer in local attacks");
+                return;
+            }
+            var strike = CreateStrike(prefab, playerAttacks, slashEffects);
+            strike.layer = AttackLayer;
+            strike.name = "Needle Strike (Seafarer)";
+            foreach (var damager in strike.GetComponentsInChildren<DamageEnemies>(true)) {
+                ModifyDamagingSlashObject(damager.gameObject, damage);
+            }
+            strike.ActivateAfterTime(0.1666667f);
+            strike.DestroyAfterTime(5f);
+            return;
+        }
+
         // Each of the below if statement blocks contains the logic for spawning the effect for an individual crest
 
         if (crestType.IsHunter()) {
@@ -144,7 +162,7 @@ internal class NeedleStrike : DamageAnimationEffect {
                 return;
             }
 
-            var strikeObj = Object.Instantiate(_chargeSlashBasic, playerAttacks.transform);
+            var strikeObj = CreateStrike(_chargeSlashBasic, playerAttacks, slashEffects);
             strikeObj.layer = AttackLayer;
             strikeObj.name = "Needle Strike (Hunter)";
 
@@ -167,7 +185,7 @@ internal class NeedleStrike : DamageAnimationEffect {
             _reaperAudioEvent ??= GetOrFindNailArtsFsm().GetFirstAction<PlayAudioEvent>("Antic Rpr");
             AudioUtil.PlayAudio(_reaperAudioEvent, playerObject);
 
-            var strikeObj = Object.Instantiate(_chargeSlashScythe, playerAttacks.transform);
+            var strikeObj = CreateStrike(_chargeSlashScythe, playerAttacks, slashEffects);
             strikeObj.layer = AttackLayer;
             strikeObj.name = "Needle Strike (Reaper)";
 
@@ -188,7 +206,7 @@ internal class NeedleStrike : DamageAnimationEffect {
                 return;
             }
 
-            var strikeObj = Object.Instantiate(_chargeSlashWanderer, playerAttacks.transform);
+            var strikeObj = CreateStrike(_chargeSlashWanderer, playerAttacks, slashEffects);
             strikeObj.layer = AttackLayer;
             strikeObj.name = "Needle Strike (Wanderer)";
             
@@ -234,7 +252,7 @@ internal class NeedleStrike : DamageAnimationEffect {
                     return;
                 }
 
-                var strikeObj = Object.Instantiate(prefab, playerAttacks.transform);
+                var strikeObj = CreateStrike(prefab, playerAttacks, slashEffects);
                 strikeObj.layer = AttackLayer;
                 strikeObj.name = "Needle Strike (Beast)";
                 
@@ -281,7 +299,7 @@ internal class NeedleStrike : DamageAnimationEffect {
 
             _witchAudioEvent ??= GetOrFindNailArtsFsm().GetFirstAction<PlayAudioEvent>("Begin Spin");
 
-            var strikeObj = Object.Instantiate(_chargeSlashWitch, playerAttacks.transform);
+            var strikeObj = CreateStrike(_chargeSlashWitch, playerAttacks, slashEffects);
             strikeObj.layer = AttackLayer;
             strikeObj.name = "Needle Strike (Witch)";
             
@@ -310,7 +328,7 @@ internal class NeedleStrike : DamageAnimationEffect {
 
             _architectAudioEvent ??= GetOrFindNailArtsFsm().GetFirstAction<PlayAudioEvent>("Drill Sfx");
 
-            var strikeObj = Object.Instantiate(_chargeSlashArchitect, playerAttacks.transform);
+            var strikeObj = CreateStrike(_chargeSlashArchitect, playerAttacks, slashEffects);
             strikeObj.layer = AttackLayer;
             strikeObj.name = "Needle Strike (Architect)";
 
@@ -339,7 +357,7 @@ internal class NeedleStrike : DamageAnimationEffect {
                 return;
             }
 
-            var strikeObj = Object.Instantiate(_chargeSlashShaman, playerAttacks.transform);
+            var strikeObj = CreateStrike(_chargeSlashShaman, playerAttacks, slashEffects);
             strikeObj.layer = AttackLayer;
             strikeObj.name = "Needle Strike (Shaman)";
 
@@ -358,6 +376,19 @@ internal class NeedleStrike : DamageAnimationEffect {
     /// <inheritdoc/>
     public override byte[] GetEffectInfo() {
         return SlashBase.GetSlashEffectInfo(true);
+    }
+
+    private static GameObject CreateStrike(GameObject prefab, GameObject attacks, ISet<SlashBase.SlashEffect> effects) {
+        // Suppress OnEnable until observer-dependent imbuement components have been replaced.
+        var staging = new GameObject("Needle Strike Setup");
+        staging.SetActive(false);
+        staging.transform.SetParentReset(attacks.transform);
+        var strike = Object.Instantiate(prefab, staging.transform);
+        RemoteNailImbuement.ConfigureCharged(strike, SlashBase.GetElement(effects));
+        strike.SetActive(false);
+        strike.transform.SetParent(attacks.transform, false);
+        Object.Destroy(staging);
+        return strike;
     }
 
     /// <summary>
