@@ -37,6 +37,11 @@ internal class MapManager : IMapManager {
     private Vector2 _lastPosition;
 
     /// <summary>
+    /// Whether a position has been sent for the current visible icon, including the origin.
+    /// </summary>
+    private bool _hasSentPosition;
+
+    /// <summary>
     /// The value of the last sent whether the map icon was active. If true, we have sent to the server
     /// that we have a map icon active. Otherwise, we have sent to the server that we don't have a map
     /// icon active.
@@ -96,6 +101,12 @@ internal class MapManager : IMapManager {
         if (!_netClient.IsConnected) {
             return;
         }
+
+        // Keep the last icon state while the game's map still describes the previous scene.
+        var gameManager = global::GameManager.instance;
+        if (gameManager == null || gameManager.IsInSceneTransition) {
+            return;
+        }
     
         // Check whether the player has a map position for an icon
         var hasMapPosition = TryGetMapPosition(out var newPosition);
@@ -118,27 +129,26 @@ internal class MapManager : IMapManager {
     
             _netClient.UpdateManager.UpdatePlayerMapIcon(hasMapIcon);
     
-            // If we don't have a map icon anymore, we reset the last position so that
-            // if we have an icon again, we will immediately also send a map position update
+            // Send a fresh position when the icon is enabled again, even at the origin.
             if (!hasMapIcon) {
-                _lastPosition = Vector2.zero;
+                _hasSentPosition = false;
             }
         }
     
-        // If we don't currently have a map icon active or if we are in a scene transition,
-        // we don't send map position updates
-        if (!hasMapIcon || global::GameManager.instance.IsInSceneTransition) {
+        // Hidden icons do not need position updates.
+        if (!hasMapIcon) {
             return;
         }
     
-        // Only send update if the position changed
-        if (newPosition != _lastPosition) {
+        // Send the initial position and subsequent changes.
+        if (!_hasSentPosition || newPosition != _lastPosition) {
             var vec2 = new Math_Vector2(newPosition.x, newPosition.y);
     
             _netClient.UpdateManager.UpdatePlayerMapPosition(vec2);
     
             // Update the last position, since it changed
             _lastPosition = newPosition;
+            _hasSentPosition = true;
         }
     }
 
@@ -187,6 +197,12 @@ internal class MapManager : IMapManager {
             out var currentSceneObj, 
             out var currentScenePos
         );
+
+        // GetMapPosition returns an off-map sentinel when no scene object exists.
+        // Do not announce a visible icon for that sentinel.
+        if (currentSceneObj == null) {
+            return false;
+        }
 
         var heroPos = (Vector2) hc.transform.position;
         mapPosition = gameMap.GetMapPosition(
@@ -299,9 +315,15 @@ internal class MapManager : IMapManager {
     /// Update all existing map icons based on whether they should be active according to server settings.
     /// </summary>
     private void UpdateMapIconsActive() {
-        foreach (var mapEntry in _mapEntries.Values) {
-            if (mapEntry.HasMapIcon && mapEntry.GameObject != null) {
-                mapEntry.GameObject.SetActive(_displayingIcons);
+        foreach (var pair in _mapEntries) {
+            var mapEntry = pair.Value;
+            // The map may have been unavailable when the snapshot arrived, or recreated
+            // since then. A stationary peer will not send another position to repair it.
+            if (_displayingIcons && mapEntry.HasMapIcon && mapEntry.GameObject == null) {
+                CreatePlayerIcon(pair.Key, mapEntry.Position);
+            }
+            if (mapEntry.GameObject != null) {
+                mapEntry.GameObject.SetActive(_displayingIcons && mapEntry.HasMapIcon);
             }
         }
     }
@@ -372,6 +394,7 @@ internal class MapManager : IMapManager {
         foreach (var mapEntry in _mapEntries.Values) {
             if (mapEntry.GameObject != null) {
                 Object.Destroy(mapEntry.GameObject);
+                mapEntry.GameObject = null;
             }
         }
     }
@@ -386,7 +409,9 @@ internal class MapManager : IMapManager {
 
         // Reset variables to their initial values
         _lastPosition = Vector3.zero;
+        _hasSentPosition = false;
         _lastSentMapIcon = false;
+        _displayingIcons = false;
     }
 
     /// <summary>

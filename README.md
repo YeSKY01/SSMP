@@ -20,6 +20,7 @@ Follow the instructions for the BepInExPack on Thunderstore and once completed, 
 
 ## Usage
 For the compatibility candidate's manual test procedure and log feedback format, see [TESTING.md](TEST/TESTING.md) (Chinese).
+The current V0.3–V0.5 candidate uses one [combined test sheet](TEST/V035_TESTING.md) for character, combat and map synchronisation.
 
 The mod can be accessed by using the "Start Multiplayer" option in the main menu of the game.
 Once the multiplayer menu is opened, you will be greeted with a dashboard from which you can choose to play online or on a local network.

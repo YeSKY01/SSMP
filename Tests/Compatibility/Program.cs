@@ -471,8 +471,163 @@ foreach (var swappedRoles in new[] { false, true }) {
         }
     }
 }
+RunCombinedSyncRegression();
 Console.WriteLine("Offline regression completed; no game process or gameplay methods executed.");
 return 0;
+
+// Exercise the shared V0.3/V0.4/V0.5 route using real serializers and server handlers.
+// Rendering, map objects and normal game input remain user acceptance requirements.
+void RunCombinedSyncRegression() {
+    var gameAssembly = AssemblyLoadContext.Default.LoadFromAssemblyPath(Path.Combine(managedDir, "Assembly-CSharp.dll"));
+    var gameMap = gameAssembly.GetType("GameMap", true)!;
+    var hero = gameAssembly.GetType("HeroController", true)!;
+    var flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+    foreach (var name in new[] { "PositionCompassAndCorpse", "CloseQuickMap" }) {
+        var method = gameMap.GetMethod(name, flags, null, Type.EmptyTypes, null);
+        Check(method is { IsPublic: true } && method.ReturnType == typeof(void), "Target map hook signature: " + name);
+    }
+    var sceneInfo = gameMap.GetMethods(flags).Single(method => method.Name == "GetSceneInfo");
+    Check(sceneInfo.IsPrivate && sceneInfo.GetParameters().Length == 5 && sceneInfo.GetParameters().Skip(2).All(parameter => parameter.IsOut),
+        "Target map scene lookup retains private five-parameter signature with three outputs");
+    var deathType = hero.GetNestedType("DeathTypes", BindingFlags.Public | BindingFlags.NonPublic)!;
+    Check(hero.GetMethod("Die", flags, null, new[] { typeof(bool), deathType }, null)!.ReturnType == typeof(IEnumerator) &&
+          Enum.GetNames(deathType).SequenceEqual(new[] { "Normal", "Frost", "Salt" }), "Target death hook signature and variants remain compatible");
+    Check(new[] { "Position", "Scale", "MapPosition", "Animation" }.Select((name, bit) =>
+            Convert.ToInt32(Enum.Parse(T("Networking.Packet.Data.PlayerUpdateType"), name)) == bit).All(value => value) &&
+          new[] { "BeastRageMode", "Longclaw", "Flintslate", "FlintslatePollip" }.Select((name, bit) =>
+            Convert.ToInt32(Enum.Parse(T("Animation.Effects.SlashBase+SlashEffect"), name)) == bit).All(value => value),
+        "Movement/map/animation and slash-effect bit numbers remain unchanged");
+    foreach (var fullSync in new[] { false, true }) {
+        foreach (var sourceId in new ushort[] { 0, 1 }) {
+            var label = $"fullSync={fullSync}, source={sourceId}";
+            var manager = New("Networking.Packet.PacketManager");
+            var network = New("Networking.Server.NetServer", manager);
+            var gameServer = RuntimeHelpers.GetUninitializedObject(T("Game.Server.ModServerManager"));
+            SetField(gameServer, "_netServer", network);
+            SetField(gameServer, "FullSynchronisation", fullSync);
+            var settings = New("Game.Settings.ServerSettings");
+            Set(settings, "AlwaysShowMapIcons", true);
+            SetField(gameServer, "InternalServerSettings", settings);
+            foreach (var name in new[] { "_playerData", "_entityData" }) {
+                var field = serverBase.GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!;
+                field.SetValue(gameServer, Activator.CreateInstance(field.FieldType));
+            }
+            var peers = new object[3];
+            var connections = new object[3];
+            var outgoing = new object[3];
+            for (ushort id = 0; id < peers.Length; id++) {
+                peers[id] = New("Game.Server.ServerPlayerData", id, "peer" + id, "Peer" + id, "key" + id, null);
+                Set(peers[id], "CurrentScene", id == 2 ? "OtherScene" : "Cog_Bench");
+                ((IDictionary)Field(gameServer, "_playerData")!).Add(id, peers[id]);
+                var transport = DispatchProxy.Create(T("Networking.Transport.Common.IEncryptedTransportClient"), typeof(FakeTransport));
+                connections[id] = New("Networking.Server.NetServerClient", transport, manager);
+                ((IDictionary)Field(network, "_clientsById")!).Add(id, connections[id]);
+                outgoing[id] = connections[id].GetType().GetProperty("UpdateManager")!.GetValue(connections[id])!;
+            }
+            var observerId = (ushort)(1 - sourceId);
+            object? Value(object obj, string name) => obj.GetType().GetProperty(name)!.GetValue(obj);
+            void ResetOutgoing() {
+                foreach (var update in outgoing) {
+                    SetField(update, "<CurrentUpdatePacket>k__BackingField", New("Networking.Packet.Update.ClientUpdatePacket"));
+                }
+            }
+            IList Payloads(ushort id, string packetId) {
+                var data = (IDictionary)Call(ParseUpdate(PacketOf(outgoing[id])), "GetPacketData")!;
+                return data.Contains(Id("Update.ClientUpdatePacketId", packetId))
+                    ? (IList)Value(data[Id("Update.ClientUpdatePacketId", packetId)]!, "DataInstances")!
+                    : Array.Empty<object>();
+            }
+            void ServerHandler(string id, string method) => RegisterPayloadHandler(
+                Field(manager, "_serverUpdateRegistry")!, Id("Update.ServerUpdatePacketId", id),
+                args => serverBase.GetMethod(method, BindingFlags.Instance | BindingFlags.NonPublic, null,
+                    new[] { typeof(ushort), args[1]!.GetType() }, null)!.Invoke(gameServer, args));
+            ServerHandler("PlayerUpdate", "OnPlayerUpdate");
+            ServerHandler("PlayerMapUpdate", "OnPlayerMapUpdate");
+            ServerHandler("PlayerEnterScene", "OnClientEnterScene");
+            ServerHandler("PlayerLeaveScene", "OnClientLeaveScene");
+            void Send(object input) => Call(manager, "HandleServerUpdatePacket", sourceId, ParseUpdate(PacketOf(input)));
+            object Clip(string name) => Enum.Parse(T("Animation.AnimationClip"), name);
+
+            // Reproduce the former early-return bug: icon is initially false, but a map
+            // position, movement and combat effects share the first datagram with its toggle.
+            var input = New("Networking.Client.ClientUpdateManager");
+            var position = New("Math.Vector2", 12f, 34f);
+            var mapPosition = New("Math.Vector2", 0f, 0f);
+            Call(input, "UpdatePlayerPosition", position);
+            Call(input, "UpdatePlayerScale", true);
+            Call(input, "UpdatePlayerMapPosition", mapPosition);
+            foreach (var name in new[] { "Slash", "SlashCharged", "Death" }) {
+                Call(input, "UpdatePlayerAnimation", Clip(name), 0, new byte[] { name == "Death" ? (byte)1 : (byte)3 });
+            }
+            Call(input, "UpdatePlayerMapIcon", true);
+            Send(input);
+            var received = Payloads(observerId, "PlayerUpdate").Cast<object>().Single();
+            var animations = (IList)Value(received, "AnimationInfos")!;
+            Check(animations.Count == 3 && ((byte[])Value(animations[2]!, "EffectInfo")!).SequenceEqual(new byte[] { 1 }),
+                "Map activation preserves co-packed attack and frost-death effects: " + label);
+            Check(Equals(Value(received, "Position"), position) && (bool)Value(received, "Scale")!,
+                "Same-scene movement and facing survive combined update: " + label);
+            Check(Equals(Value(received, "MapPosition"), mapPosition) && Payloads(2, "PlayerUpdate").Count == 1 &&
+                  ((IList)Value(Payloads(2, "PlayerUpdate")[0]!, "AnimationInfos")!).Count == 0,
+                "Map origin catches up globally while combat remains scene-local: " + label);
+
+            // All existing slash flag combinations, plus normal/frost/salt-fallback death bytes.
+            foreach (var effect in Enumerable.Range(0, 16)) {
+                ResetOutgoing();
+                Set(peers[sourceId], "HasMapIcon", false);
+                input = New("Networking.Client.ClientUpdateManager");
+                Call(input, "UpdatePlayerMapPosition", New("Math.Vector2", (float)effect, 2f));
+                Call(input, "UpdatePlayerAnimation", Clip("Slash"), 2, new byte[] { (byte)effect });
+                Call(input, "UpdatePlayerAnimation", Clip("Death"), 0, new byte[] { (byte)(effect % 2) });
+                Send(input);
+                received = Payloads(observerId, "PlayerUpdate").Cast<object>().Single();
+                animations = (IList)Value(received, "AnimationInfos")!;
+                Check(animations.Count == 2 && (byte)Value(animations[0]!, "Frame")! == 2 &&
+                      ((byte[])Value(animations[0]!, "EffectInfo")!).SequenceEqual(new byte[] { (byte)effect }) &&
+                      ((byte[])Value(animations[1]!, "EffectInfo")!).SequenceEqual(new byte[] { (byte)(effect % 2) }) &&
+                      Payloads(2, "PlayerUpdate").Count == 0,
+                    $"Hidden map cannot suppress combat, flags={effect}: {label}");
+            }
+
+            // Five leave/return cycles check scene membership, single peer snapshots and host transfer.
+            Set(peers[sourceId], "IsSceneHost", fullSync);
+            for (var cycle = 0; cycle < 5; cycle++) {
+                ResetOutgoing();
+                input = New("Networking.Client.ClientUpdateManager");
+                Call(input, "SetLeftScene", "Cog_Bench");
+                Send(input);
+                Check((string)Value(peers[sourceId], "CurrentScene")! == "" &&
+                      Payloads(observerId, "PlayerLeaveScene").Count == 1 &&
+                      (!fullSync || (bool)Value(peers[observerId], "IsSceneHost")!),
+                    $"Leave removes membership and transfers scene host, cycle={cycle}: {label}");
+                ResetOutgoing();
+                input = New("Networking.Client.ClientUpdateManager");
+                Call(input, "SetEnterSceneData", "OtherScene", position, false, (ushort)0);
+                Send(input);
+                Check(Payloads(observerId, "PlayerEnterScene").Count == 0 && Payloads(2, "PlayerEnterScene").Count == 1,
+                    $"Cross-scene spawn reaches only the matching scene, cycle={cycle}: {label}");
+                ResetOutgoing();
+                input = New("Networking.Client.ClientUpdateManager");
+                Call(input, "SetLeftScene", "OtherScene");
+                Send(input);
+                ResetOutgoing();
+                input = New("Networking.Client.ClientUpdateManager");
+                Call(input, "SetEnterSceneData", "Cog_Bench", position, true, (ushort)0);
+                Send(input);
+                var entries = Payloads(observerId, "PlayerEnterScene");
+                var sourceData = (IDictionary)Call(ParseUpdate(PacketOf(outgoing[sourceId])), "GetPacketData")!;
+                var already = sourceData[Id("Update.ClientUpdatePacketId", "PlayerAlreadyInScene")]!;
+                Check(entries.Count == 1 && (ushort)Value(entries[0]!, "Id")! == sourceId &&
+                      ((IList)Value(already, "PlayerEnterSceneList")!).Count == 1 &&
+                      (string)Value(peers[sourceId], "CurrentScene")! == "Cog_Bench",
+                    $"Return produces one spawn and one existing-peer snapshot, cycle={cycle}: {label}");
+            }
+            foreach (var connection in connections) {
+                Call(connection, "Dispose");
+            }
+        }
+    }
+}
 
 object CollectionOf(object value) {
     var collection = Activator.CreateInstance(T("Networking.Packet.Data.PacketDataCollection`1").MakeGenericType(value.GetType()))!;

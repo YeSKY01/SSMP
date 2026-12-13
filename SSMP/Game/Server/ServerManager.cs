@@ -670,13 +670,10 @@ internal abstract class ServerManager : IServerManager {
         if (playerUpdate.UpdateTypes.Contains(PlayerUpdateType.MapPosition)) {
             playerData.MapPosition = playerUpdate.MapPosition;
 
-            // If the player does not have an active map icon, we do not send the map position update
-            if (!playerData.HasMapIcon) {
-                return;
-            }
-
-            // If the map icons need to be broadcast, we add the data to the next packet
-            if (InternalServerSettings.AlwaysShowMapIcons || InternalServerSettings.OnlyBroadcastMapIconWithCompass) {
+            // Suppress only the map position, not animations sharing this update. The first
+            // position can arrive before the reliable icon toggle in the same packet.
+            if (playerData.HasMapIcon && (InternalServerSettings.AlwaysShowMapIcons
+                                         || InternalServerSettings.OnlyBroadcastMapIconWithCompass)) {
                 foreach (var idPlayerDataPair in _playerData) {
                     if (idPlayerDataPair.Key == id) {
                         continue;
